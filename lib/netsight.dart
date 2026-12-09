@@ -10,6 +10,7 @@ export 'package:netsight/src/model/netsight_http_error.dart';
 export 'package:netsight/src/model/netsight_http_request.dart';
 export 'package:netsight/src/model/netsight_http_response.dart';
 export 'package:netsight/src/model/netsight_log.dart';
+export 'package:netsight/src/model/netsight_visibility_config.dart';
 export 'package:netsight/src/services/logger/netsight_logger.dart';
 export 'package:netsight/src/services/notification/netsight_notification_adapter.dart';
 export 'package:netsight/src/services/redaction/netsight_redaction_service.dart';

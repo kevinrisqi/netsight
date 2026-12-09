@@ -2,6 +2,7 @@ import 'package:netsight/src/core/netsight_core.dart';
 import 'package:netsight/src/model/netsight_http_call.dart';
 import 'package:netsight/src/ui/call_details/page/call_details_page.dart';
 import 'package:netsight/src/ui/calls_list/page/calls_list_page.dart';
+import 'package:netsight/src/ui/settings/page/settings_page.dart';
 import 'package:netsight/src/ui/stats/stats_page.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -23,6 +24,14 @@ class Navigation {
     return _navigateToPage(
       core: core,
       child: CallDetailsPage(call: call, core: core),
+    );
+  }
+
+  /// Navigates to settings page.
+  static Future<void> navigateToSettings({required NetSightCore core}) {
+    return _navigateToPage(
+      core: core,
+      child: SettingsPage(core: core),
     );
   }
 

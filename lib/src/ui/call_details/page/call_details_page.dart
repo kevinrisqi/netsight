@@ -38,51 +38,66 @@ class _NetSightCallDetailsPageState extends State<CallDetailsPage>
       child: StreamBuilder<List<NetSightHttpCall>>(
         stream: widget.core.callsStream,
         initialData: [widget.call],
-        builder: (context, AsyncSnapshot<List<NetSightHttpCall>> callsSnapshot) {
-          if (callsSnapshot.hasData && !callsSnapshot.hasError) {
-            final NetSightHttpCall? call = callsSnapshot.data?.firstWhereOrNull(
-              (NetSightHttpCall snapshotCall) => snapshotCall.id == widget.call.id,
-            );
-            if (call != null) {
-              return DefaultTabController(
-                length: 4,
-                child: Scaffold(
-                  appBar: AppBar(
-                    bottom: TabBar(
-                      indicatorColor: NetSightAppTheme.lightRed,
-                      tabs: NetSightCallDetailsTabItem.values.map((item) {
-                        return Tab(
-                          icon: _getTabIcon(item: item),
-                          text: _getTabName(item: item),
-                        );
-                      }).toList(),
+        builder:
+            (context, AsyncSnapshot<List<NetSightHttpCall>> callsSnapshot) {
+              if (callsSnapshot.hasData && !callsSnapshot.hasError) {
+                final NetSightHttpCall? call = callsSnapshot.data
+                    ?.firstWhereOrNull(
+                      (NetSightHttpCall snapshotCall) =>
+                          snapshotCall.id == widget.call.id,
+                    );
+                if (call != null) {
+                  return DefaultTabController(
+                    length: 4,
+                    child: Scaffold(
+                      appBar: AppBar(
+                        bottom: TabBar(
+                          indicatorColor: NetSightAppTheme.lightRed,
+                          tabs: NetSightCallDetailsTabItem.values.map((item) {
+                            return Tab(
+                              icon: _getTabIcon(item: item),
+                              text: _getTabName(item: item),
+                            );
+                          }).toList(),
+                        ),
+                        title: Text(
+                          '${context.i18n(TranslationKey.netsight)} -'
+                          ' ${context.i18n(TranslationKey.callDetails)}',
+                        ),
+                      ),
+                      body: ValueListenableBuilder(
+                        valueListenable: widget.core.visibility,
+                        builder: (context, _, _) => TabBarView(
+                          children: [
+                            CallOverviewScreen(
+                              call: widget.call,
+                              visibility: widget.core.visibility,
+                            ),
+                            CallRequestScreen(
+                              call: widget.call,
+                              visibility: widget.core.visibility,
+                            ),
+                            CallResponseScreen(
+                              call: widget.call,
+                              visibility: widget.core.visibility,
+                            ),
+                            CallErrorScreen(call: widget.call),
+                          ],
+                        ),
+                      ),
+                      floatingActionButton: CallDetailsFab(
+                        call: widget.call,
+                        core: widget.core,
+                      ),
                     ),
-                    title: Text(
-                      '${context.i18n(TranslationKey.netsight)} -'
-                      ' ${context.i18n(TranslationKey.callDetails)}',
-                    ),
-                  ),
-                  body: TabBarView(
-                    children: [
-                      CallOverviewScreen(call: widget.call),
-                      CallRequestScreen(call: widget.call),
-                      CallResponseScreen(call: widget.call),
-                      CallErrorScreen(call: widget.call),
-                    ],
-                  ),
-                  floatingActionButton: CallDetailsFab(
-                    call: widget.call,
-                    core: widget.core,
-                  ),
-                ),
-              );
-            }
-          }
+                  );
+                }
+              }
 
-          return Center(
-            child: Text(context.i18n(TranslationKey.callDetailsEmpty)),
-          );
-        },
+              return Center(
+                child: Text(context.i18n(TranslationKey.callDetailsEmpty)),
+              );
+            },
       ),
     );
   }

@@ -1,4 +1,6 @@
+import 'package:netsight/src/core/netsight_visibility_controller.dart';
 import 'package:netsight/src/utils/conversion_utils.dart';
+import 'package:netsight/src/ui/call_details/widget/call_hidden_row.dart';
 import 'package:netsight/src/model/netsight_http_call.dart';
 import 'package:netsight/src/model/translation.dart';
 import 'package:netsight/src/ui/call_details/widget/call_list_row.dart';
@@ -13,9 +15,13 @@ import 'package:url_launcher/url_launcher.dart';
 
 /// Screen which displays information about HTTP call response.
 class CallResponseScreen extends StatelessWidget {
-  const CallResponseScreen({super.key, required this.call});
+  const CallResponseScreen({super.key, required this.call, this.visibility});
 
   final NetSightHttpCall call;
+  final NetSightVisibilityController? visibility;
+
+  bool _hidden(NetSightVisibilitySection section) =>
+      visibility?.isHidden(section) ?? false;
 
   @override
   Widget build(BuildContext context) {
@@ -27,9 +33,19 @@ class CallResponseScreen extends StatelessWidget {
           child: SelectionArea(
             child: ListView(
               children: [
-                _GeneralDataColumn(call: call),
-                _HeaderDataColumn(call: call),
-                _BodyDataColumn(call: call),
+                _GeneralDataColumn(call: call, visibility: visibility),
+                if (_hidden(NetSightVisibilitySection.hideResponseHeaders))
+                  CallHiddenRow(
+                    name: context.i18n(TranslationKey.callResponseHeaders),
+                  )
+                else
+                  _HeaderDataColumn(call: call),
+                if (_hidden(NetSightVisibilitySection.hideResponseBody))
+                  CallHiddenRow(
+                    name: context.i18n(TranslationKey.callResponseBody),
+                  )
+                else
+                  _BodyDataColumn(call: call),
                 const SizedBox(height: 64),
               ],
             ),
@@ -51,8 +67,12 @@ class CallResponseScreen extends StatelessWidget {
 /// count.
 class _GeneralDataColumn extends StatelessWidget {
   final NetSightHttpCall call;
+  final NetSightVisibilityController? visibility;
 
-  const _GeneralDataColumn({required this.call});
+  const _GeneralDataColumn({required this.call, required this.visibility});
+
+  bool _hidden(NetSightVisibilitySection section) =>
+      visibility?.isHidden(section) ?? false;
 
   @override
   Widget build(BuildContext context) {
@@ -67,14 +87,22 @@ class _GeneralDataColumn extends StatelessWidget {
           name: context.i18n(TranslationKey.callResponseReceived),
           value: call.response?.time.toString(),
         ),
-        CallListRow(
-          name: context.i18n(TranslationKey.callResponseBytesReceived),
-          value: ConversionUtils.formatBytes(call.response?.size ?? 0),
-        ),
-        CallListRow(
-          name: context.i18n(TranslationKey.callResponseStatus),
-          value: statusText,
-        ),
+        if (_hidden(NetSightVisibilitySection.hideResponseSize))
+          CallHiddenRow(
+            name: context.i18n(TranslationKey.callResponseBytesReceived),
+          )
+        else
+          CallListRow(
+            name: context.i18n(TranslationKey.callResponseBytesReceived),
+            value: ConversionUtils.formatBytes(call.response?.size ?? 0),
+          ),
+        if (_hidden(NetSightVisibilitySection.hideResponseStatus))
+          CallHiddenRow(name: context.i18n(TranslationKey.callResponseStatus))
+        else
+          CallListRow(
+            name: context.i18n(TranslationKey.callResponseStatus),
+            value: statusText,
+          ),
       ],
     );
   }
