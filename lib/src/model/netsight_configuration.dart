@@ -1,5 +1,6 @@
 import 'package:netsight/src/services/logger/netsight_logger.dart';
 import 'package:netsight/src/services/notification/netsight_notification_adapter.dart';
+import 'package:netsight/src/model/netsight_visibility_config.dart';
 import 'package:netsight/src/services/storage/netsight_memory_storage.dart';
 import 'package:netsight/src/services/storage/netsight_storage.dart';
 import 'package:equatable/equatable.dart';
@@ -57,6 +58,9 @@ class NetSightConfiguration extends Equatable {
   /// Replacement string used for redacted values. Defaults to `'[REDACTED]'`.
   final String redactionReplacement;
 
+  /// Sections that are discarded at capture time instead of being stored.
+  final NetSightVisibilityConfig visibility;
+
   NetSightConfiguration({
     this.notificationAdapter,
     this.showOverlayBubble = false,
@@ -68,6 +72,7 @@ class NetSightConfiguration extends Equatable {
     this.redactedHeaders = const {},
     this.redactedBodyKeys = const {},
     this.redactionReplacement = '[REDACTED]',
+    this.visibility = const NetSightVisibilityConfig(),
     GlobalKey<NavigatorState>? navigatorKey,
     NetSightStorage? storage,
     NetSightLogger? logger,
@@ -88,6 +93,7 @@ class NetSightConfiguration extends Equatable {
     Set<String>? redactedHeaders,
     Set<String>? redactedBodyKeys,
     String? redactionReplacement,
+    NetSightVisibilityConfig? visibility,
     NetSightStorage? netsightStorage,
     NetSightLogger? netsightLogger,
   }) => NetSightConfiguration(
@@ -102,6 +108,7 @@ class NetSightConfiguration extends Equatable {
     redactedHeaders: redactedHeaders ?? this.redactedHeaders,
     redactedBodyKeys: redactedBodyKeys ?? this.redactedBodyKeys,
     redactionReplacement: redactionReplacement ?? this.redactionReplacement,
+    visibility: visibility ?? this.visibility,
     navigatorKey: navigatorKey ?? this.navigatorKey,
     storage: netsightStorage ?? this.netsightStorage,
     logger: netsightLogger ?? this.netsightLogger,
@@ -119,6 +126,7 @@ class NetSightConfiguration extends Equatable {
     redactedHeaders,
     redactedBodyKeys,
     redactionReplacement,
+    visibility,
     navigatorKey,
     netsightStorage,
     netsightLogger,

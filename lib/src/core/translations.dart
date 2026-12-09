@@ -230,6 +230,26 @@ class Translations {
         TranslationKey.jsonViewerCopySubtree: "Copy JSON subtree",
 
         TranslationKey.jsonViewerCopied: "Copied to clipboard.",
+        TranslationKey.hidden: "Hidden",
+        TranslationKey.settingsTitle: "Settings",
+        TranslationKey.settingsVisibility: "Hidden sections",
+        TranslationKey.settingsRequestSection: "Request",
+        TranslationKey.settingsResponseSection: "Response",
+        TranslationKey.settingsOverviewSection: "Overview",
+        TranslationKey.settingsLockedHint: "Hidden at capture time",
+        TranslationKey.settingsHideRequestHeaders: "Hide request headers",
+        TranslationKey.settingsHideRequestQueryParameters:
+            "Hide request query parameters",
+        TranslationKey.settingsHideRequestCookies: "Hide request cookies",
+        TranslationKey.settingsHideRequestFormData: "Hide request form data",
+        TranslationKey.settingsHideRequestBody: "Hide request body",
+        TranslationKey.settingsHideResponseHeaders: "Hide response headers",
+        TranslationKey.settingsHideResponseBody: "Hide response body",
+        TranslationKey.settingsHideResponseStatus: "Hide response status",
+        TranslationKey.settingsHideResponseSize: "Hide response size",
+        TranslationKey.settingsHideServer: "Hide server",
+        TranslationKey.settingsHideClient: "Hide client",
+        TranslationKey.settingsHideTag: "Hide tag",
       },
     );
   }
@@ -450,6 +470,27 @@ class Translations {
         TranslationKey.jsonViewerCopySubtree: "Kopiuj poddrzewo JSON",
 
         TranslationKey.jsonViewerCopied: "Skopiowano do schowka.",
+        TranslationKey.hidden: "Ukryte",
+        TranslationKey.settingsTitle: "Ustawienia",
+        TranslationKey.settingsVisibility: "Ukryte sekcje",
+        TranslationKey.settingsRequestSection: "Żądanie",
+        TranslationKey.settingsResponseSection: "Odpowiedź",
+        TranslationKey.settingsOverviewSection: "Przegląd",
+        TranslationKey.settingsLockedHint: "Ukryte podczas przechwytywania",
+        TranslationKey.settingsHideRequestHeaders: "Ukryj nagłówki żądania",
+        TranslationKey.settingsHideRequestQueryParameters:
+            "Ukryj parametry zapytania żądania",
+        TranslationKey.settingsHideRequestCookies: "Ukryj ciasteczka żądania",
+        TranslationKey.settingsHideRequestFormData:
+            "Ukryj dane formularza żądania",
+        TranslationKey.settingsHideRequestBody: "Ukryj treść żądania",
+        TranslationKey.settingsHideResponseHeaders: "Ukryj nagłówki odpowiedzi",
+        TranslationKey.settingsHideResponseBody: "Ukryj treść odpowiedzi",
+        TranslationKey.settingsHideResponseStatus: "Ukryj status odpowiedzi",
+        TranslationKey.settingsHideResponseSize: "Ukryj rozmiar odpowiedzi",
+        TranslationKey.settingsHideServer: "Ukryj serwer",
+        TranslationKey.settingsHideClient: "Ukryj klienta",
+        TranslationKey.settingsHideTag: "Ukryj tag",
       },
     );
   }

@@ -30,6 +30,39 @@ netsight.addAdapter(dioAdapter);
 final dio = Dio()..interceptors.add(dioAdapter);
 ```
 
+## Hiding sections
+
+`NetSightVisibilityConfig` discards whole sections at capture time, so hidden
+data never reaches storage, exports, sharing, or cURL commands. All flags
+default to `false` (show everything):
+
+```dart
+final netsight = NetSight(
+  configuration: NetSightConfiguration(
+    navigatorKey: navigatorKey,
+    visibility: const NetSightVisibilityConfig(
+      hideRequestHeaders: true,
+      hideRequestQueryParameters: true,
+      hideRequestCookies: true,
+      hideRequestFormData: true,
+      hideRequestBody: true,
+      hideResponseHeaders: true,
+      hideResponseBody: true,
+      hideResponseStatus: true,
+      hideResponseSize: true,
+      hideServer: true,
+      hideClient: true,
+      hideTag: true,
+    ),
+  ),
+);
+```
+
+The inspector's settings page (gear icon in the calls-list app bar) also has
+switches to hide sections in call details only. Those runtime switches keep the
+data stored; switch values configured at capture time are locked and marked
+`Hidden at capture time`.
+
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).

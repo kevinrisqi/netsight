@@ -1,3 +1,11 @@
+## Unreleased
+
+- Added `NetSightVisibilityConfig` to discard request, response, and overview
+  sections at capture time, before calls reach storage, exports, sharing, or
+  cURL output.
+- Added an inspector Settings page with runtime visibility switches; capture
+  time hidden sections are locked.
+
 ## 1.1.1
 
 - Widened `equatable` to `>=2.0.7 <4.0.0` so apps that pin generators on

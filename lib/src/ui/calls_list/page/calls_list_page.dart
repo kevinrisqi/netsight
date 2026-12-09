@@ -118,6 +118,11 @@ class _NetSightCallsListPageState extends State<CallsListPage>
                     icon: const Icon(Icons.search),
                     onPressed: _onSearchPressed,
                   ),
+                  IconButton(
+                    icon: const Icon(Icons.settings),
+                    tooltip: context.i18n(TranslationKey.settingsTitle),
+                    onPressed: _onSettingsPressed,
+                  ),
                   _ContextMenuButton(onMenuItemSelected: _onMenuItemSelected),
                 ],
           bottom: TabBar(
@@ -267,6 +272,11 @@ class _NetSightCallsListPageState extends State<CallsListPage>
     Navigation.navigateToStats(core: netsightCore);
   }
 
+  /// Called when settings button has been pressed. Navigates to settings page.
+  void _onSettingsPressed() {
+    Navigation.navigateToSettings(core: netsightCore);
+  }
+
   /// Called when save to file has been pressed. It saves data to file.
   void _onExportPressed() async {
     if (!mounted) return;
@@ -329,7 +339,9 @@ class _NetSightCallsListPageState extends State<CallsListPage>
   /// can be picked.
   Future<void> _onSortPressed() async {
     NetSightSortDialogResult? result =
-        await NetSightGeneralDialog.showNetSightDialog<NetSightSortDialogResult>(
+        await NetSightGeneralDialog.showNetSightDialog<
+          NetSightSortDialogResult
+        >(
           context: context,
           builder: (_) => SortDialog(
             sortOption: _sortOption,
@@ -414,7 +426,10 @@ class _ContextMenuButton extends StatelessWidget {
             value: item,
             child: Row(
               children: [
-                Icon(_getIcon(itemType: item), color: NetSightAppTheme.lightRed),
+                Icon(
+                  _getIcon(itemType: item),
+                  color: NetSightAppTheme.lightRed,
+                ),
                 const Padding(padding: EdgeInsets.only(left: 10)),
                 Text(_getTitle(context: context, itemType: item)),
               ],
@@ -478,7 +493,10 @@ class _LoggerFloatingActionButtons extends StatelessWidget {
           heroTag: 'h2',
           backgroundColor: NetSightAppTheme.lightRed,
           onPressed: () => scrollLogsList(false),
-          child: const Icon(Icons.arrow_downward, color: NetSightAppTheme.white),
+          child: const Icon(
+            Icons.arrow_downward,
+            color: NetSightAppTheme.white,
+          ),
         ),
       ],
     );
