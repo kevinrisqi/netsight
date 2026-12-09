@@ -1,5 +1,6 @@
 import 'dart:async' show FutureOr, StreamSubscription;
 
+import 'package:netsight/src/services/logger/netsight_console_printer.dart';
 import 'package:netsight/src/services/storage/netsight_storage.dart';
 import 'package:netsight/src/utils/utils.dart';
 import 'package:netsight/src/export/exporter.dart';
@@ -188,7 +189,19 @@ class NetSightCore {
   FutureOr<void> addResponse(NetSightHttpResponse response, int requestId) {
     _redactionService.redactResponse(response);
     _visibilityService.hideResponse(response);
-    return _configuration.netsightStorage.addResponse(response, requestId);
+    final result = _configuration.netsightStorage.addResponse(
+      response,
+      requestId,
+    );
+
+    if (_configuration.consoleLogging.enabled) {
+      final call = selectCall(requestId);
+      if (call != null) {
+        NetSightConsolePrinter.printCall(call, _configuration.consoleLogging);
+      }
+    }
+
+    return result;
   }
 
   /// Remove all calls from calls subject

@@ -83,5 +83,29 @@ void main() {
         "Zamknij",
       );
     });
+
+    test("should return translated values for logger toolbar keys", () {
+      expect(
+        Translations.get(
+          languageCode: "en",
+          key: TranslationKey.logsSearchHint,
+        ),
+        "Search logs (message, tag, error)",
+      );
+      expect(
+        Translations.get(
+          languageCode: "pl",
+          key: TranslationKey.logsLevelError,
+        ),
+        "Błąd",
+      );
+      expect(
+        Translations.get(
+          languageCode: "en",
+          key: TranslationKey.logsVisibleCount,
+        ),
+        "Visible: [visible] / [total]",
+      );
+    });
   });
 }

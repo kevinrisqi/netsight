@@ -1,3 +1,4 @@
+import 'package:netsight/src/model/netsight_console_log_config.dart';
 import 'package:netsight/src/services/logger/netsight_logger.dart';
 import 'package:netsight/src/services/notification/netsight_notification_adapter.dart';
 import 'package:netsight/src/model/netsight_visibility_config.dart';
@@ -61,6 +62,9 @@ class NetSightConfiguration extends Equatable {
   /// Sections that are discarded at capture time instead of being stored.
   final NetSightVisibilityConfig visibility;
 
+  /// Console printing of completed HTTP calls. Disabled by default.
+  final NetSightConsoleLogConfig consoleLogging;
+
   NetSightConfiguration({
     this.notificationAdapter,
     this.showOverlayBubble = false,
@@ -73,6 +77,7 @@ class NetSightConfiguration extends Equatable {
     this.redactedBodyKeys = const {},
     this.redactionReplacement = '[REDACTED]',
     this.visibility = const NetSightVisibilityConfig(),
+    this.consoleLogging = const NetSightConsoleLogConfig(),
     GlobalKey<NavigatorState>? navigatorKey,
     NetSightStorage? storage,
     NetSightLogger? logger,
@@ -94,6 +99,7 @@ class NetSightConfiguration extends Equatable {
     Set<String>? redactedBodyKeys,
     String? redactionReplacement,
     NetSightVisibilityConfig? visibility,
+    NetSightConsoleLogConfig? consoleLogging,
     NetSightStorage? netsightStorage,
     NetSightLogger? netsightLogger,
   }) => NetSightConfiguration(
@@ -109,6 +115,7 @@ class NetSightConfiguration extends Equatable {
     redactedBodyKeys: redactedBodyKeys ?? this.redactedBodyKeys,
     redactionReplacement: redactionReplacement ?? this.redactionReplacement,
     visibility: visibility ?? this.visibility,
+    consoleLogging: consoleLogging ?? this.consoleLogging,
     navigatorKey: navigatorKey ?? this.navigatorKey,
     storage: netsightStorage ?? this.netsightStorage,
     logger: netsightLogger ?? this.netsightLogger,
@@ -127,6 +134,7 @@ class NetSightConfiguration extends Equatable {
     redactedBodyKeys,
     redactionReplacement,
     visibility,
+    consoleLogging,
     navigatorKey,
     netsightStorage,
     netsightLogger,

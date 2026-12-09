@@ -8,6 +8,7 @@ class NetSightLog extends Equatable {
     required this.message,
     this.level = DiagnosticLevel.info,
     DateTime? timestamp,
+    this.tag,
     this.error,
     this.stackTrace,
   }) : assert(
@@ -21,9 +22,17 @@ class NetSightLog extends Equatable {
   final DiagnosticLevel level;
   final DateTime timestamp;
   final String message;
+  final String? tag;
   final dynamic error;
   final StackTrace? stackTrace;
 
   @override
-  List<Object?> get props => [level, timestamp, message, error, stackTrace];
+  List<Object?> get props => [
+    level,
+    timestamp,
+    message,
+    tag,
+    error,
+    stackTrace,
+  ];
 }

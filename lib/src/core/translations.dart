@@ -275,6 +275,19 @@ class Translations {
         TranslationKey.callsListFilterClear: "Clear filters",
         TranslationKey.callsListFilterNoMatches:
             "No calls match the selected filters",
+        TranslationKey.logsLevelDebug: "Debug",
+        TranslationKey.logsLevelInfo: "Info",
+        TranslationKey.logsLevelWarning: "Warning",
+        TranslationKey.logsLevelError: "Error",
+        TranslationKey.logsSearchHint: "Search logs (message, tag, error)",
+        TranslationKey.logsClear: "Clear logs",
+        TranslationKey.logsCopyAll: "Copy all visible logs",
+        TranslationKey.logsCopy: "Copy log",
+        TranslationKey.logsShare: "Share visible logs",
+        TranslationKey.logsAutoScroll: "Auto-scroll to newest",
+        TranslationKey.logsVisibleCount: "Visible: [visible] / [total]",
+        TranslationKey.logsShareSubject: "NetSight logs",
+        TranslationKey.logsNoMatches: "No logs match the current filters",
       },
     );
   }
@@ -541,6 +554,20 @@ class Translations {
         TranslationKey.callsListFilterClear: "Wyczyść filtry",
         TranslationKey.callsListFilterNoMatches:
             "Brak połączeń spełniających wybrane filtry",
+        TranslationKey.logsLevelDebug: "Debug",
+        TranslationKey.logsLevelInfo: "Info",
+        TranslationKey.logsLevelWarning: "Ostrzeżenie",
+        TranslationKey.logsLevelError: "Błąd",
+        TranslationKey.logsSearchHint: "Szukaj logów (wiadomość, tag, błąd)",
+        TranslationKey.logsClear: "Wyczyść logi",
+        TranslationKey.logsCopyAll: "Kopiuj widoczne logi",
+        TranslationKey.logsCopy: "Kopiuj log",
+        TranslationKey.logsShare: "Udostępnij widoczne logi",
+        TranslationKey.logsAutoScroll:
+            "Automatyczne przewijanie do najnowszych",
+        TranslationKey.logsVisibleCount: "Widoczne: [visible] / [total]",
+        TranslationKey.logsShareSubject: "Logi NetSight",
+        TranslationKey.logsNoMatches: "Brak logów spełniających kryteria",
       },
     );
   }
