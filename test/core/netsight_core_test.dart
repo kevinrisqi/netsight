@@ -1,4 +1,5 @@
 import 'package:netsight/netsight.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -21,7 +22,8 @@ void main() {
 
     when(() => netsightStorage.callsStream)
         .thenAnswer((_) => const Stream.empty());
-    when(() => netsightStorage.getCalls()).thenAnswer((_) => <NetSightHttpCall>[]);
+    when(() => netsightStorage.getCalls())
+        .thenAnswer((_) => <NetSightHttpCall>[]);
     netsightCore = NetSightCore(
       configuration: NetSightConfiguration(
         showInspectorOnShake: false,
@@ -41,7 +43,8 @@ void main() {
     });
 
     test("should use storage to add error", () {
-      when(() => netsightStorage.addError(any(), any())).thenAnswer((_) => () {});
+      when(() => netsightStorage.addError(any(), any()))
+          .thenAnswer((_) => () {});
 
       netsightCore.addError(NetSightHttpError(), 0);
 
@@ -99,5 +102,52 @@ void main() {
 
       verify(() => netsightCore.addLogs(any()));
     });
+
+    test(
+      "should print redacted completed calls when console logging is enabled",
+      () {
+        final consoleCore = NetSightCore(
+          configuration: NetSightConfiguration(
+            showInspectorOnShake: false,
+            consoleLogging: NetSightConsoleLogConfig(
+              enabled: true,
+              printRequestHeaders: true,
+              printResponseHeaders: true,
+              printResponseBody: true,
+            ),
+            redactedHeaders: {'authorization'},
+            redactedBodyKeys: {'token'},
+          ),
+        );
+        final previousDebugPrint = debugPrint;
+        final captured = <String?>[];
+        debugPrint = (String? message, {int? wrapWidth}) =>
+            captured.add(message);
+        addTearDown(() {
+          debugPrint = previousDebugPrint;
+          consoleCore.dispose();
+        });
+
+        final call = NetSightHttpCall(99)
+          ..method = 'GET'
+          ..uri = 'https://example.com/secure?token=secret'
+          ..request = NetSightHttpRequest();
+        consoleCore.addCall(call);
+        consoleCore.addResponse(
+          NetSightHttpResponse()
+            ..status = 200
+            ..headers = {'authorization': 'secret'}
+            ..body = {'token': 'secret', 'ok': true}
+            ..time = DateTime.now(),
+          99,
+        );
+
+        expect(captured, hasLength(1));
+        expect(captured.single, contains('GET https://example.com/secure'));
+        expect(captured.single, contains('Status: 200'));
+        expect(captured.single, contains('[REDACTED]'));
+        expect(captured.single, isNot(contains('secret')));
+      },
+    );
   });
 }

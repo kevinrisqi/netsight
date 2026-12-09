@@ -199,4 +199,17 @@ enum TranslationKey {
   jsonViewerCopySubtree,
 
   jsonViewerCopied,
+  logsLevelDebug,
+  logsLevelInfo,
+  logsLevelWarning,
+  logsLevelError,
+  logsSearchHint,
+  logsClear,
+  logsCopyAll,
+  logsCopy,
+  logsShare,
+  logsAutoScroll,
+  logsVisibleCount,
+  logsShareSubject,
+  logsNoMatches,
 }

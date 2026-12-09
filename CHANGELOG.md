@@ -1,3 +1,14 @@
+## Unreleased
+
+- Logger inserts logs in timestamp order without re-sorting, emits a new
+  unmodifiable list on every change, and gained `d`/`i`/`w`/`e` helpers plus an
+  optional `tag` on `NetSightLog`.
+- Logger tab gained multi-select level chips, case-insensitive search with
+  highlighted matches, a visible/total count, clear/copy/share/auto-scroll
+  actions, tag labels and per-entry copy buttons.
+- Added opt-in `NetSightConsoleLogConfig` (`consoleLogging`) that prints
+  redacted completed HTTP calls to the debug console in a boxed format.
+
 ## 1.1.1
 
 - Widened `equatable` to `>=2.0.7 <4.0.0` so apps that pin generators on
