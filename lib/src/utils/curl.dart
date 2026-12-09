@@ -41,19 +41,21 @@ class Curl {
       }
     }
 
-    // If server already has http(s) don't add it again
-    if (call.server.contains('http://') || call.server.contains('https://')) {
-      // ignore: join_return_with_assignment
-      curlCmd.write(
-        "${compressed ? " --compressed " : " "}"
-        "${"'${call.server}${call.endpoint}$queryParams'"}",
-      );
-    } else {
-      // ignore: join_return_with_assignment
-      curlCmd.write(
-        "${compressed ? " --compressed " : " "}"
-        "${"'${call.secure ? 'https://' : 'http://'}${call.server}${call.endpoint}$queryParams'"}",
-      );
+    if (call.server.isNotEmpty) {
+      // If server already has http(s) don't add it again
+      if (call.server.contains('http://') || call.server.contains('https://')) {
+        // ignore: join_return_with_assignment
+        curlCmd.write(
+          "${compressed ? " --compressed " : " "}"
+          "${"'${call.server}${call.endpoint}$queryParams'"}",
+        );
+      } else {
+        // ignore: join_return_with_assignment
+        curlCmd.write(
+          "${compressed ? " --compressed " : " "}"
+          "${"'${call.secure ? 'https://' : 'http://'}${call.server}${call.endpoint}$queryParams'"}",
+        );
+      }
     }
 
     return curlCmd.toString();

@@ -128,6 +128,16 @@ method, URL, status, duration, and the enabled header/body sections. JSON
 bodies are pretty-printed and truncated at `maxBodyLength` characters (a value
 of `0` or less prints the whole body).
 
+## Copy and search
+
+Call details has per-section copy buttons and an app-bar Copy menu for the full
+URL, base URL, endpoint, cURL command, request, response, and entire call.
+Copied text omits sections hidden at capture time or from the Settings page.
+The request and response tabs also have a search icon that highlights
+case-insensitive matches across all visible fields (headers, query parameters,
+cookies, form data, status, and JSON or plain-text bodies), with a match count
+and next/previous navigation. Hidden sections are never searched.
+
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).

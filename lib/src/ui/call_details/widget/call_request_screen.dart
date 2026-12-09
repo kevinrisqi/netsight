@@ -1,12 +1,17 @@
 import 'package:netsight/src/core/netsight_visibility_controller.dart';
 import 'package:netsight/src/utils/conversion_utils.dart';
+import 'package:netsight/src/ui/call_details/widget/call_fields_search.dart';
 import 'package:netsight/src/ui/call_details/widget/call_hidden_row.dart';
+import 'package:netsight/src/ui/call_details/widget/call_section_header.dart';
+import 'package:netsight/src/model/netsight_cookie.dart';
 import 'package:netsight/src/model/netsight_form_data_file.dart';
 import 'package:netsight/src/model/netsight_form_data_field.dart';
 import 'package:netsight/src/model/netsight_http_call.dart';
+import 'package:netsight/src/model/netsight_visibility_config.dart';
 import 'package:netsight/src/model/translation.dart';
-import 'package:netsight/src/ui/call_details/widget/call_list_row.dart';
 import 'package:netsight/src/ui/common/context_ext.dart';
+import 'package:netsight/src/ui/common/netsight_copy_helper.dart';
+import 'package:netsight/src/utils/netsight_copy_utils.dart';
 import 'package:netsight/src/utils/netsight_parser.dart';
 import 'package:netsight/src/ui/common/scroll_behavior.dart';
 import 'package:netsight/src/ui/common/json_viewer.dart';
@@ -14,19 +19,31 @@ import 'package:material_ui/material_ui.dart';
 
 /// Screen which displays information about call request: content, transfer,
 /// headers.
-class CallRequestScreen extends StatelessWidget {
+class CallRequestScreen extends StatefulWidget {
   final NetSightHttpCall call;
   final NetSightVisibilityController? visibility;
 
   const CallRequestScreen({super.key, required this.call, this.visibility});
 
+  @override
+  State<CallRequestScreen> createState() => _CallRequestScreenState();
+}
+
+class _CallRequestScreenState extends State<CallRequestScreen> {
+  NetSightHttpCall get call => widget.call;
+
   bool _hidden(NetSightVisibilitySection section) =>
-      visibility?.isHidden(section) ?? false;
+      widget.visibility?.isHidden(section) ?? false;
 
   @override
   Widget build(BuildContext context) {
+    final effective =
+        widget.visibility?.effective ?? const NetSightVisibilityConfig();
     final bool hideHeaders = _hidden(
       NetSightVisibilitySection.hideRequestHeaders,
+    );
+    final bool hideCookies = _hidden(
+      NetSightVisibilitySection.hideRequestCookies,
     );
     final bool hideBody = _hidden(NetSightVisibilitySection.hideRequestBody);
     final bool hideFormData = _hidden(
@@ -36,163 +53,371 @@ class CallRequestScreen extends StatelessWidget {
       NetSightVisibilitySection.hideRequestQueryParameters,
     );
 
-    final List<Widget> rows = [
-      CallListRow(
-        name: context.i18n(TranslationKey.callRequestStarted),
-        value: call.request?.time.toString(),
-      ),
-      CallListRow(
-        name: context.i18n(TranslationKey.callRequestBytesSent),
-        value: ConversionUtils.formatBytes(call.request?.size ?? 0),
-      ),
-    ];
-
-    final String? contentType = NetSightParser.getContentType(
+    final startedLabel = context.i18n(TranslationKey.callRequestStarted);
+    final bytesLabel = context.i18n(TranslationKey.callRequestBytesSent);
+    final contentTypeLabel = context.i18n(
+      TranslationKey.callRequestContentType,
+    );
+    final startedText = call.request?.time.toString() ?? '';
+    final bytesText = ConversionUtils.formatBytes(call.request?.size ?? 0);
+    final contentType = NetSightParser.getContentType(
       context: context,
       headers: call.request?.headers,
     );
-    if (!hideHeaders) {
-      rows.add(
-        CallListRow(
-          name: context.i18n(TranslationKey.callRequestContentType),
-          value: contentType,
-        ),
-      );
-    }
-    final bool isJson =
+    final isJson =
         contentType != null && contentType.toLowerCase().contains('json');
+    final bodyText = hideBody
+        ? ''
+        : NetSightCopyUtils.requestBody(call, visibility: effective);
 
-    if (hideBody) {
-      rows.add(
-        CallHiddenRow(name: context.i18n(TranslationKey.callRequestBody)),
+    final fields = <CallSearchField>[
+      CallSearchField('request-started-label', startedLabel),
+      CallSearchField('request-started-value', startedText),
+      CallSearchField('request-bytes-label', bytesLabel),
+      CallSearchField('request-bytes-value', bytesText),
+    ];
+    if (!hideHeaders) {
+      fields.add(
+        CallSearchField('request-content-type-label', contentTypeLabel),
       );
-    } else if (isJson &&
-        call.request?.body != null &&
-        call.request?.body is! Stream) {
-      rows.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.i18n(TranslationKey.callRequestBody),
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 8),
-              JsonViewer(call.request?.body),
-            ],
-          ),
+      fields.add(
+        CallSearchField('request-content-type-value', contentType ?? ''),
+      );
+    }
+    if (!hideBody) {
+      fields.add(CallSearchField('request-body', bodyText));
+    }
+    final formDataFields = hideFormData
+        ? const <NetSightFormDataField>[]
+        : call.request?.formDataFields ?? const <NetSightFormDataField>[];
+    final formDataFiles = hideFormData
+        ? const <NetSightFormDataFile>[]
+        : call.request?.formDataFiles ?? const <NetSightFormDataFile>[];
+    for (var i = 0; i < formDataFields.length; i++) {
+      fields.add(
+        CallSearchField('request-form-name-$i', formDataFields[i].name),
+      );
+      fields.add(
+        CallSearchField('request-form-value-$i', formDataFields[i].value),
+      );
+    }
+    for (var i = 0; i < formDataFiles.length; i++) {
+      fields.add(
+        CallSearchField(
+          'request-form-file-$i',
+          formDataFiles[i].fileName ?? '',
         ),
       );
-    } else {
-      rows.add(
-        CallListRow(
-          name: context.i18n(TranslationKey.callRequestBody),
-          value: _getBodyContent(context: context),
+      fields.add(
+        CallSearchField(
+          'request-form-file-detail-$i',
+          '${formDataFiles[i].contentType} / ${formDataFiles[i].length} B',
         ),
       );
     }
-
-    if (hideFormData) {
-      rows.add(
-        CallHiddenRow(
-          name: context.i18n(TranslationKey.callRequestFormDataFields),
-        ),
-      );
-    } else {
-      final List<NetSightFormDataField>? formDataFields =
-          call.request?.formDataFields;
-      if (formDataFields?.isNotEmpty ?? false) {
-        rows.add(
-          CallListRow(
-            name: context.i18n(TranslationKey.callRequestFormDataFields),
-            value: '',
-          ),
-        );
-        rows.addAll([
-          for (final NetSightFormDataField field in formDataFields!)
-            CallListRow(name: '   • ${field.name}:', value: field.value),
-        ]);
-      }
-
-      final List<NetSightFormDataFile>? formDataFiles =
-          call.request?.formDataFiles;
-      if (formDataFiles?.isNotEmpty ?? false) {
-        rows.add(
-          CallListRow(
-            name: context.i18n(TranslationKey.callRequestFormDataFiles),
-            value: '',
-          ),
-        );
-        rows.addAll([
-          for (final NetSightFormDataFile file in formDataFiles!)
-            CallListRow(
-              name: '   • ${file.fileName}:',
-              value: '${file.contentType} / ${file.length} B',
-            ),
-        ]);
-      }
+    final cookies = hideCookies
+        ? const <NetSightCookie>[]
+        : call.request?.cookies ?? const <NetSightCookie>[];
+    for (var i = 0; i < cookies.length; i++) {
+      fields.add(CallSearchField('request-cookie-name-$i', cookies[i].name));
+      fields.add(CallSearchField('request-cookie-value-$i', cookies[i].value));
     }
-
-    if (hideHeaders) {
-      rows.add(
-        CallHiddenRow(name: context.i18n(TranslationKey.callRequestHeaders)),
+    final headers = hideHeaders
+        ? const <String, String>{}
+        : call.request?.headers ?? const <String, String>{};
+    var headerIndex = 0;
+    for (final entry in headers.entries) {
+      fields.add(
+        CallSearchField('request-header-name-$headerIndex', entry.key),
       );
-    } else {
-      final Map<String, dynamic>? headers = call.request?.headers;
-      final String headersContent = headers?.isEmpty ?? true
-          ? context.i18n(TranslationKey.callRequestHeadersEmpty)
-          : '';
-      rows.add(
-        CallListRow(
-          name: context.i18n(TranslationKey.callRequestHeaders),
-          value: headersContent,
-        ),
+      fields.add(
+        CallSearchField('request-header-value-$headerIndex', entry.value),
       );
-      rows.addAll([
-        for (final MapEntry<String, dynamic> header in headers?.entries ?? [])
-          CallListRow(
-            name: '   • ${header.key}:',
-            value: header.value.toString(),
-          ),
-      ]);
+      headerIndex++;
     }
-
-    if (hideQueryParameters) {
-      rows.add(
-        CallHiddenRow(
-          name: context.i18n(TranslationKey.callRequestQueryParameters),
+    final queryParameters = hideQueryParameters
+        ? const <String, dynamic>{}
+        : call.request?.queryParameters ?? const <String, dynamic>{};
+    var queryIndex = 0;
+    for (final entry in queryParameters.entries) {
+      fields.add(CallSearchField('request-query-name-$queryIndex', entry.key));
+      fields.add(
+        CallSearchField(
+          'request-query-value-$queryIndex',
+          entry.value.toString(),
         ),
       );
-    } else {
-      final Map<String, dynamic>? queryParameters =
-          call.request?.queryParameters;
-      final String queryParametersContent = queryParameters?.isEmpty ?? true
-          ? context.i18n(TranslationKey.callRequestQueryParametersEmpty)
-          : '';
-      rows.add(
-        CallListRow(
-          name: context.i18n(TranslationKey.callRequestQueryParameters),
-          value: queryParametersContent,
-        ),
-      );
-      rows.addAll([
-        for (final MapEntry<String, dynamic> queryParam
-            in queryParameters?.entries ?? [])
-          CallListRow(
-            name: '   • ${queryParam.key}:',
-            value: queryParam.value.toString(),
-          ),
-      ]);
+      queryIndex++;
     }
-    rows.add(const SizedBox(height: 64));
 
     return Container(
       padding: const EdgeInsets.all(6),
-      child: ScrollConfiguration(
-        behavior: CustomScrollBehavior(),
-        child: SelectionArea(child: ListView(children: rows)),
+      child: CallFieldsSearch(
+        fields: fields,
+        searchKey: const ValueKey('search-request-fields'),
+        countKey: const ValueKey('request-search-count'),
+        builder: (context, search) {
+          Widget row(
+            String label,
+            String labelId, {
+            String? value,
+            String? valueId,
+          }) {
+            return CallSearchRow(
+              scope: search,
+              label: label,
+              labelId: labelId,
+              value: value,
+              valueId: valueId,
+            );
+          }
+
+          final rows = <Widget>[
+            row(
+              startedLabel,
+              'request-started-label',
+              value: startedText,
+              valueId: 'request-started-value',
+            ),
+            row(
+              bytesLabel,
+              'request-bytes-label',
+              value: bytesText,
+              valueId: 'request-bytes-value',
+            ),
+          ];
+
+          if (!hideHeaders) {
+            rows.add(
+              row(
+                contentTypeLabel,
+                'request-content-type-label',
+                value: contentType,
+                valueId: 'request-content-type-value',
+              ),
+            );
+          }
+
+          if (hideBody) {
+            rows.add(
+              CallHiddenRow(name: context.i18n(TranslationKey.callRequestBody)),
+            );
+          } else {
+            final bodyLabel = context.i18n(TranslationKey.callRequestBody);
+            final Widget bodyContent;
+            if (search.isActive) {
+              bodyContent = Opacity(
+                opacity: search.hasMatch('request-body') ? 1.0 : 0.35,
+                child: search.highlight(bodyText, fieldId: 'request-body'),
+              );
+            } else if (isJson &&
+                call.request?.body != null &&
+                call.request?.body is! Stream) {
+              bodyContent = Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4.0),
+                child: JsonViewer(call.request?.body),
+              );
+            } else {
+              bodyContent = SelectableText(_getBodyContent(context: context));
+            }
+            rows.add(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CallSectionHeader(
+                    label: bodyLabel,
+                    onCopy: () =>
+                        NetSightCopyHelper.copy(context, bodyText, bodyLabel),
+                    copyKey: const ValueKey('copy-request-body'),
+                  ),
+                  const SizedBox(height: 4),
+                  bodyContent,
+                ],
+              ),
+            );
+          }
+
+          if (hideFormData) {
+            rows.add(
+              CallHiddenRow(
+                name: context.i18n(TranslationKey.callRequestFormDataFields),
+              ),
+            );
+          } else {
+            final formDataText = NetSightCopyUtils.requestFormData(
+              call,
+              visibility: effective,
+            );
+            if (formDataFields.isNotEmpty) {
+              final label = context.i18n(
+                TranslationKey.callRequestFormDataFields,
+              );
+              rows.add(
+                CallSectionHeader(
+                  label: label,
+                  onCopy: () =>
+                      NetSightCopyHelper.copy(context, formDataText, label),
+                  copyKey: const ValueKey('copy-request-form-data'),
+                ),
+              );
+              for (var i = 0; i < formDataFields.length; i++) {
+                rows.add(
+                  row(
+                    '   • ${formDataFields[i].name}:',
+                    'request-form-name-$i',
+                    value: formDataFields[i].value,
+                    valueId: 'request-form-value-$i',
+                  ),
+                );
+              }
+            }
+            if (formDataFiles.isNotEmpty) {
+              final label = context.i18n(
+                TranslationKey.callRequestFormDataFiles,
+              );
+              rows.add(
+                CallSectionHeader(
+                  label: label,
+                  onCopy: () =>
+                      NetSightCopyHelper.copy(context, formDataText, label),
+                  copyKey: const ValueKey('copy-request-form-data-files'),
+                ),
+              );
+              for (var i = 0; i < formDataFiles.length; i++) {
+                rows.add(
+                  row(
+                    '   • ${formDataFiles[i].fileName}:',
+                    'request-form-file-$i',
+                    value:
+                        '${formDataFiles[i].contentType} / '
+                        '${formDataFiles[i].length} B',
+                    valueId: 'request-form-file-detail-$i',
+                  ),
+                );
+              }
+            }
+          }
+
+          if (hideCookies) {
+            rows.add(
+              CallHiddenRow(
+                name: context.i18n(TranslationKey.callRequestCookies),
+              ),
+            );
+          } else {
+            final label = context.i18n(TranslationKey.callRequestCookies);
+            final cookiesText = NetSightCopyUtils.requestCookies(
+              call,
+              visibility: effective,
+            );
+            rows.add(
+              CallSectionHeader(
+                label: label,
+                onCopy: () =>
+                    NetSightCopyHelper.copy(context, cookiesText, label),
+                copyKey: const ValueKey('copy-request-cookies'),
+              ),
+            );
+            for (var i = 0; i < cookies.length; i++) {
+              rows.add(
+                row(
+                  '   • ${cookies[i].name}:',
+                  'request-cookie-name-$i',
+                  value: cookies[i].value,
+                  valueId: 'request-cookie-value-$i',
+                ),
+              );
+            }
+          }
+
+          if (hideHeaders) {
+            rows.add(
+              CallHiddenRow(
+                name: context.i18n(TranslationKey.callRequestHeaders),
+              ),
+            );
+          } else {
+            final headersContent = headers.isEmpty
+                ? context.i18n(TranslationKey.callRequestHeadersEmpty)
+                : null;
+            final label = context.i18n(TranslationKey.callRequestHeaders);
+            final headersText = NetSightCopyUtils.requestHeaders(
+              call,
+              visibility: effective,
+            );
+            rows.add(
+              CallSectionHeader(
+                label: label,
+                onCopy: () =>
+                    NetSightCopyHelper.copy(context, headersText, label),
+                copyKey: const ValueKey('copy-request-headers'),
+              ),
+            );
+            if (headersContent != null) {
+              rows.add(Text(headersContent));
+            }
+            var index = 0;
+            for (final entry in headers.entries) {
+              rows.add(
+                row(
+                  '   • ${entry.key}:',
+                  'request-header-name-$index',
+                  value: entry.value,
+                  valueId: 'request-header-value-$index',
+                ),
+              );
+              index++;
+            }
+          }
+
+          if (hideQueryParameters) {
+            rows.add(
+              CallHiddenRow(
+                name: context.i18n(TranslationKey.callRequestQueryParameters),
+              ),
+            );
+          } else {
+            final paramsContent = queryParameters.isEmpty
+                ? context.i18n(TranslationKey.callRequestQueryParametersEmpty)
+                : null;
+            final label = context.i18n(
+              TranslationKey.callRequestQueryParameters,
+            );
+            final paramsText = NetSightCopyUtils.requestQueryParameters(
+              call,
+              visibility: effective,
+            );
+            rows.add(
+              CallSectionHeader(
+                label: label,
+                onCopy: () =>
+                    NetSightCopyHelper.copy(context, paramsText, label),
+                copyKey: const ValueKey('copy-request-query-params'),
+              ),
+            );
+            if (paramsContent != null) {
+              rows.add(Text(paramsContent));
+            }
+            var index = 0;
+            for (final entry in queryParameters.entries) {
+              rows.add(
+                row(
+                  '   • ${entry.key}:',
+                  'request-query-name-$index',
+                  value: entry.value.toString(),
+                  valueId: 'request-query-value-$index',
+                ),
+              );
+              index++;
+            }
+          }
+          rows.add(const SizedBox(height: 64));
+
+          return ScrollConfiguration(
+            behavior: CustomScrollBehavior(),
+            child: SelectionArea(child: ListView(children: rows)),
+          );
+        },
       ),
     );
   }

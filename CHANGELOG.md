@@ -16,6 +16,12 @@
   actions, tag labels and per-entry copy buttons.
 - Added opt-in `NetSightConsoleLogConfig` (`consoleLogging`) that prints
   redacted completed HTTP calls to the debug console in a boxed format.
+- Added per-section copy buttons and an app-bar Copy menu in call details;
+  copied text omits hidden sections. Request and response tabs gained
+  case-insensitive search across all visible fields with match counts and
+  next/previous navigation; hidden sections are not searched.
+- Query strings are now stripped from stored URLs/endpoints when query
+  parameters are hidden at capture time.
 
 ## 1.1.1
 
