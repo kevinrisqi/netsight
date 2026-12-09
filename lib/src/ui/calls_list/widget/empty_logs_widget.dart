@@ -5,7 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 /// Widget which renders empty text for calls list.
 class EmptyLogsWidget extends StatelessWidget {
-  const EmptyLogsWidget({super.key});
+  const EmptyLogsWidget({super.key, this.message});
+
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +20,7 @@ class EmptyLogsWidget extends StatelessWidget {
             const Icon(Icons.error_outline, color: NetSightAppTheme.orange),
             const SizedBox(height: 6),
             Text(
-              context.i18n(TranslationKey.logsEmpty),
+              message ?? context.i18n(TranslationKey.logsEmpty),
               style: const TextStyle(fontSize: 18),
             ),
           ],

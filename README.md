@@ -30,6 +30,16 @@ netsight.addAdapter(dioAdapter);
 final dio = Dio()..interceptors.add(dioAdapter);
 ```
 
+## Filtering calls
+
+The inspector's filter icon in the calls-list app bar opens a dialog with
+multi-select HTTP method (including `Other`) and status groups
+(`Pending`, `1xx`–`5xx`, `Error/no response`), plus an "Only duplicates"
+switch. Filters combine with the search query and sort order; an active filter
+is marked with a badge, summarised in a dismissible row above the list, and an
+empty state is shown when nothing matches. An empty selection means no
+filtering. The filter applies alongside search and sort in the inspector tab.
+
 ## Hiding sections
 
 `NetSightVisibilityConfig` discards whole sections at capture time, so hidden

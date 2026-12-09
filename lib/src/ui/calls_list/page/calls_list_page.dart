@@ -11,6 +11,8 @@ import 'package:netsight/src/model/translation.dart';
 import 'package:netsight/src/ui/call_details/model/menu_item.dart';
 import 'package:netsight/src/ui/calls_list/model/calls_list_sort_option.dart';
 import 'package:netsight/src/ui/calls_list/model/calls_list_tab_item.dart';
+import 'package:netsight/src/ui/calls_list/model/calls_list_filter.dart';
+import 'package:netsight/src/ui/calls_list/widget/filter_dialog.dart';
 import 'package:netsight/src/ui/calls_list/widget/inspector_screen.dart';
 import 'package:netsight/src/ui/calls_list/widget/sort_dialog.dart';
 import 'package:netsight/src/ui/common/context_ext.dart';
@@ -49,6 +51,7 @@ class _NetSightCallsListPageState extends State<CallsListPage>
   bool _searchEnabled = false;
   bool isAndroidRawLogsEnabled = false;
   int _selectedIndex = 0;
+  CallsListFilter _filter = const CallsListFilter();
 
   NetSightCore get netsightCore => widget.core;
 
@@ -119,6 +122,14 @@ class _NetSightCallsListPageState extends State<CallsListPage>
                     onPressed: _onSearchPressed,
                   ),
                   IconButton(
+                    icon: Badge(
+                      isLabelVisible: _filter.isActive,
+                      child: const Icon(Icons.filter_list),
+                    ),
+                    tooltip: context.i18n(TranslationKey.callsListFilter),
+                    onPressed: _onFilterPressed,
+                  ),
+                  IconButton(
                     icon: const Icon(Icons.settings),
                     tooltip: context.i18n(TranslationKey.settingsTitle),
                     onPressed: _onSettingsPressed,
@@ -143,6 +154,8 @@ class _NetSightCallsListPageState extends State<CallsListPage>
               sortOption: _sortOption,
               sortAscending: _sortAscending,
               onListItemPressed: _onListItemPressed,
+              filter: _filter,
+              onClearFilter: _onClearFilterPressed,
             ),
             LogsScreen(
               scrollController: _scrollController,
@@ -355,6 +368,26 @@ class _NetSightCallsListPageState extends State<CallsListPage>
       });
     }
   }
+
+  /// Called when filter button has been pressed. It opens dialog where call
+  /// method, status and duplicate filters can be picked.
+  Future<void> _onFilterPressed() async {
+    final CallsListFilter? result = await NetSightGeneralDialog
+        .showNetSightDialog<CallsListFilter>(
+          context: context,
+          builder: (_) => FilterDialog(filter: _filter),
+        );
+    if (result != null) {
+      setState(() {
+        _filter = result;
+      });
+    }
+  }
+
+  /// Clears all active call filters.
+  void _onClearFilterPressed() => setState(() {
+    _filter = const CallsListFilter();
+  });
 
   /// Scrolls logs list based on [top] parameter.
   void _scrollLogsList(bool top) => top ? _scrollToTop() : _scrollToBottom();
