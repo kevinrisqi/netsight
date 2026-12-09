@@ -6,6 +6,7 @@ NetSightHttpCall _fullCall() {
   return NetSightHttpCall(1)
     ..server = 'secret.example.com'
     ..uri = 'https://secret.example.com/api?token=abc'
+    ..endpoint = '/api?token=abc'
     ..client = 'Dio'
     ..tag = 'secret-tag'
     ..request = (NetSightHttpRequest()
@@ -59,6 +60,21 @@ void main() {
       expect(call.request?.formDataFiles, isNull);
       expect(call.request?.body, isNull);
       expect(call.request?.size, 42);
+    });
+
+    test('hiding query parameters strips stored URL and endpoint queries', () {
+      final call = _fullCall();
+      final service = NetSightVisibilityService(
+        visibility: const NetSightVisibilityConfig(
+          hideRequestQueryParameters: true,
+        ),
+      );
+
+      service.hideCall(call);
+
+      expect(call.uri, 'https://secret.example.com/api');
+      expect(call.endpoint, '/api');
+      expect(call.request?.queryParameters, isEmpty);
     });
 
     test('hiding cookies also drops cookie headers', () {

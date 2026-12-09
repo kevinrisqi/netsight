@@ -63,6 +63,14 @@ switches to hide sections in call details only. Those runtime switches keep the
 data stored; switch values configured at capture time are locked and marked
 `Hidden at capture time`.
 
+## Copy and search
+
+Call details has per-section copy buttons and an app-bar Copy menu for the full
+URL, base URL, endpoint, cURL command, request, response, and entire call.
+Copied text omits sections hidden at capture time or from the Settings page.
+Request and response bodies also have a search icon that highlights
+case-insensitive matches and shows the current match count.
+
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).

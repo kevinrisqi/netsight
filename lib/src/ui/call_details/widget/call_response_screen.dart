@@ -1,10 +1,15 @@
 import 'package:netsight/src/core/netsight_visibility_controller.dart';
 import 'package:netsight/src/utils/conversion_utils.dart';
+import 'package:netsight/src/model/netsight_visibility_config.dart';
+import 'package:netsight/src/ui/call_details/widget/call_body_search.dart';
 import 'package:netsight/src/ui/call_details/widget/call_hidden_row.dart';
+import 'package:netsight/src/ui/call_details/widget/call_section_header.dart';
 import 'package:netsight/src/model/netsight_http_call.dart';
 import 'package:netsight/src/model/translation.dart';
 import 'package:netsight/src/ui/call_details/widget/call_list_row.dart';
 import 'package:netsight/src/ui/common/context_ext.dart';
+import 'package:netsight/src/ui/common/netsight_copy_helper.dart';
+import 'package:netsight/src/utils/netsight_copy_utils.dart';
 import 'package:netsight/src/utils/netsight_parser.dart';
 import 'package:netsight/src/ui/common/scroll_behavior.dart';
 import 'package:netsight/src/ui/common/json_viewer.dart';
@@ -39,13 +44,13 @@ class CallResponseScreen extends StatelessWidget {
                     name: context.i18n(TranslationKey.callResponseHeaders),
                   )
                 else
-                  _HeaderDataColumn(call: call),
+                  _HeaderDataColumn(call: call, visibility: visibility),
                 if (_hidden(NetSightVisibilitySection.hideResponseBody))
                   CallHiddenRow(
                     name: context.i18n(TranslationKey.callResponseBody),
                   )
                 else
-                  _BodyDataColumn(call: call),
+                  _BodyDataColumn(call: call, visibility: visibility),
                 const SizedBox(height: 64),
               ],
             ),
@@ -111,8 +116,9 @@ class _GeneralDataColumn extends StatelessWidget {
 /// Widget which renders column with headers of [call].
 class _HeaderDataColumn extends StatelessWidget {
   final NetSightHttpCall call;
+  final NetSightVisibilityController? visibility;
 
-  const _HeaderDataColumn({required this.call});
+  const _HeaderDataColumn({required this.call, required this.visibility});
 
   @override
   Widget build(BuildContext context) {
@@ -120,13 +126,21 @@ class _HeaderDataColumn extends StatelessWidget {
     final String headersContent = headers?.isEmpty ?? true
         ? context.i18n(TranslationKey.callResponseHeadersEmpty)
         : '';
+    final label = context.i18n(TranslationKey.callResponseHeaders);
+    final headersText = NetSightCopyUtils.responseHeaders(
+      call,
+      visibility: visibility?.effective ?? const NetSightVisibilityConfig(),
+    );
 
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        CallListRow(
-          name: context.i18n(TranslationKey.callResponseHeaders),
-          value: headersContent,
+        CallSectionHeader(
+          label: label,
+          onCopy: () => NetSightCopyHelper.copy(context, headersText, label),
+          copyKey: const ValueKey('copy-response-headers'),
         ),
+        if (headersContent.isNotEmpty) Text(headersContent),
         for (final MapEntry<String, String> header in headers?.entries ?? [])
           CallListRow(
             name: '   • ${header.key}:',
@@ -139,9 +153,10 @@ class _HeaderDataColumn extends StatelessWidget {
 
 /// Widget which renders column with body of [call].
 class _BodyDataColumn extends StatefulWidget {
-  const _BodyDataColumn({required this.call});
+  const _BodyDataColumn({required this.call, required this.visibility});
 
   final NetSightHttpCall call;
+  final NetSightVisibilityController? visibility;
 
   @override
   State<_BodyDataColumn> createState() => _BodyDataColumnState();
@@ -162,6 +177,34 @@ class _BodyDataColumnState extends State<_BodyDataColumn> {
 
   @override
   Widget build(BuildContext context) {
+    final isImage = _isImageResponse();
+    final isVideo = _isVideoResponse();
+    final label = context.i18n(
+      isImage
+          ? TranslationKey.callResponseBodyImage
+          : isVideo
+          ? TranslationKey.callResponseBodyVideo
+          : TranslationKey.callResponseBody,
+    );
+    final bodyText = NetSightCopyUtils.responseBody(
+      call,
+      visibility:
+          widget.visibility?.effective ?? const NetSightVisibilityConfig(),
+    );
+
+    return CallBodySearch(
+      label: label,
+      text: bodyText,
+      enableSearch: !isImage && !isVideo,
+      onCopy: () => NetSightCopyHelper.copy(context, bodyText, label),
+      copyKey: const ValueKey('copy-response-body'),
+      searchKey: const ValueKey('search-response-body'),
+      countKey: const ValueKey('response-body-search-count'),
+      child: _buildBodyWidget(),
+    );
+  }
+
+  Widget _buildBodyWidget() {
     if (_isImageResponse()) {
       return _ImageBody(call: call);
     } else if (_isVideoResponse()) {
@@ -262,15 +305,6 @@ class _ImageBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Row(
-          children: [
-            Text(
-              context.i18n(TranslationKey.callResponseBodyImage),
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
         Image.network(
           call.uri,
           fit: BoxFit.fill,
@@ -330,11 +364,9 @@ class _LargeTextBody extends StatelessWidget {
     } else {
       return Column(
         children: [
-          CallListRow(
-            name: context.i18n(TranslationKey.callResponseBody),
-            value:
-                '${context.i18n(TranslationKey.callResponseTooLargeToShow)}'
-                '(${call.response?.body.toString().length ?? 0} B)',
+          SelectableText(
+            '${context.i18n(TranslationKey.callResponseTooLargeToShow)}'
+            '(${call.response?.body.toString().length ?? 0} B)',
           ),
           const SizedBox(height: 8),
           TextButton(
@@ -366,31 +398,11 @@ class _TextBody extends StatelessWidget {
     final bool isXml = ct.contains('xml');
 
     if (isJson && call.response?.body != null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            context.i18n(TranslationKey.callResponseBody),
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          JsonViewer(call.response?.body),
-        ],
-      );
+      return JsonViewer(call.response?.body);
     }
 
     if (isXml && call.response?.body != null) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            context.i18n(TranslationKey.callResponseBody),
-            style: const TextStyle(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          XmlViewer(call.response?.body),
-        ],
-      );
+      return XmlViewer(call.response?.body);
     }
 
     final String bodyContent = NetSightParser.formatBody(
@@ -401,10 +413,7 @@ class _TextBody extends StatelessWidget {
         headers: headers,
       ),
     );
-    return CallListRow(
-      name: context.i18n(TranslationKey.callResponseBody),
-      value: bodyContent,
-    );
+    return SelectableText(bodyContent);
   }
 }
 
@@ -418,15 +427,6 @@ class _VideoBody extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        Row(
-          children: [
-            Text(
-              context.i18n(TranslationKey.callResponseBodyVideo),
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
         TextButton(
           child: Text(
             context.i18n(TranslationKey.callResponseBodyVideoWebBrowser),
@@ -471,16 +471,12 @@ class _UnknownBody extends StatelessWidget {
           headers: headers,
         ),
       );
-      return CallListRow(
-        name: context.i18n(TranslationKey.callResponseBody),
-        value: bodyContent,
-      );
+      return SelectableText(bodyContent);
     } else {
       return Column(
         children: [
-          CallListRow(
-            name: context.i18n(TranslationKey.callResponseBody),
-            value: context
+          SelectableText(
+            context
                 .i18n(TranslationKey.callResponseBodyUnknown)
                 .replaceAll(_contentType, contentType),
           ),

@@ -30,6 +30,34 @@ class NetSightVisibilityController
   bool isLocked(NetSightVisibilitySection section) =>
       _valueOf(_configured, section);
 
+  /// Visibility flags from both capture-time configuration and runtime toggles.
+  NetSightVisibilityConfig get effective {
+    final current = value;
+    return current.copyWith(
+      hideRequestHeaders:
+          _configured.hideRequestHeaders || current.hideRequestHeaders,
+      hideRequestQueryParameters:
+          _configured.hideRequestQueryParameters ||
+          current.hideRequestQueryParameters,
+      hideRequestCookies:
+          _configured.hideRequestCookies || current.hideRequestCookies,
+      hideRequestFormData:
+          _configured.hideRequestFormData || current.hideRequestFormData,
+      hideRequestBody: _configured.hideRequestBody || current.hideRequestBody,
+      hideResponseHeaders:
+          _configured.hideResponseHeaders || current.hideResponseHeaders,
+      hideResponseBody:
+          _configured.hideResponseBody || current.hideResponseBody,
+      hideResponseStatus:
+          _configured.hideResponseStatus || current.hideResponseStatus,
+      hideResponseSize:
+          _configured.hideResponseSize || current.hideResponseSize,
+      hideServer: _configured.hideServer || current.hideServer,
+      hideClient: _configured.hideClient || current.hideClient,
+      hideTag: _configured.hideTag || current.hideTag,
+    );
+  }
+
   void setHidden(NetSightVisibilitySection section, bool hidden) {
     if (isLocked(section)) {
       return;

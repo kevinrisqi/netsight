@@ -26,7 +26,7 @@ class NetSightVisibilityService {
 
     final NetSightHttpRequest? request = call.request;
     if (request != null) {
-      hideRequest(request);
+      hideRequest(request, call: call);
     }
     final NetSightHttpResponse? response = call.response;
     if (response != null) {
@@ -35,7 +35,7 @@ class NetSightVisibilityService {
   }
 
   /// Hides configured sections of [request]. Byte counts are preserved.
-  void hideRequest(NetSightHttpRequest request) {
+  void hideRequest(NetSightHttpRequest request, {NetSightHttpCall? call}) {
     if (_visibility.hideRequestHeaders) {
       request
         ..headers = <String, String>{}
@@ -43,6 +43,11 @@ class NetSightVisibilityService {
     }
     if (_visibility.hideRequestQueryParameters) {
       request.queryParameters = <String, dynamic>{};
+      if (call != null) {
+        call
+          ..uri = _withoutQuery(call.uri)
+          ..endpoint = _withoutQuery(call.endpoint);
+      }
     }
     if (_visibility.hideRequestCookies) {
       request.cookies = [];
@@ -76,5 +81,15 @@ class NetSightVisibilityService {
     if (_visibility.hideResponseSize) {
       response.size = 0;
     }
+  }
+
+  String _withoutQuery(String value) {
+    final queryStart = value.indexOf('?');
+    if (queryStart == -1) {
+      return value;
+    }
+    final fragmentStart = value.indexOf('#', queryStart);
+    return value.substring(0, queryStart) +
+        (fragmentStart == -1 ? '' : value.substring(fragmentStart));
   }
 }

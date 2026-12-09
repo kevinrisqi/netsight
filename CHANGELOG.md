@@ -5,6 +5,11 @@
   cURL output.
 - Added an inspector Settings page with runtime visibility switches; capture
   time hidden sections are locked.
+- Added per-section copy buttons and an app-bar Copy menu in call details;
+  copied text omits hidden sections. Request and response bodies gained
+  case-insensitive search with match counts.
+- Query strings are now stripped from stored URLs/endpoints when query
+  parameters are hidden at capture time.
 
 ## 1.1.1
 
