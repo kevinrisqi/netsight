@@ -234,4 +234,6 @@ enum TranslationKey {
   previousMatch,
   nextMatch,
   callRequestCookies,
+  searchFields,
+  searchFieldsHint,
 }

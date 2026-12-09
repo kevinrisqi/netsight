@@ -266,6 +266,8 @@ class Translations {
         TranslationKey.previousMatch: "Previous match",
         TranslationKey.nextMatch: "Next match",
         TranslationKey.callRequestCookies: "Cookies:",
+        TranslationKey.searchFields: "Search fields",
+        TranslationKey.searchFieldsHint: "Find in all fields",
       },
     );
   }
@@ -523,6 +525,8 @@ class Translations {
         TranslationKey.previousMatch: "Poprzednie dopasowanie",
         TranslationKey.nextMatch: "Następne dopasowanie",
         TranslationKey.callRequestCookies: "Ciasteczka:",
+        TranslationKey.searchFields: "Szukaj pól",
+        TranslationKey.searchFieldsHint: "Znajdź we wszystkich polach",
       },
     );
   }

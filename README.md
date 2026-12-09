@@ -68,8 +68,10 @@ data stored; switch values configured at capture time are locked and marked
 Call details has per-section copy buttons and an app-bar Copy menu for the full
 URL, base URL, endpoint, cURL command, request, response, and entire call.
 Copied text omits sections hidden at capture time or from the Settings page.
-Request and response bodies also have a search icon that highlights
-case-insensitive matches and shows the current match count.
+The request and response tabs also have a search icon that highlights
+case-insensitive matches across all visible fields (headers, query parameters,
+cookies, form data, status, and JSON or plain-text bodies), with a match count
+and next/previous navigation. Hidden sections are never searched.
 
 ## License
 
