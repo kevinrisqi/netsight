@@ -1,4 +1,4 @@
-## Unreleased
+## 1.3.0
 
 - Added a Simple view as the default presentation of the Request and Response
   tabs: a compact summary line above the pretty-printed, fully expanded JSON
