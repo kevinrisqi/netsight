@@ -15,6 +15,7 @@ import 'package:netsight/src/services/visibility/netsight_visibility_service.dar
 import 'package:netsight/src/core/netsight_visibility_controller.dart';
 import 'package:netsight/src/services/vm/netsight_vm_service.dart';
 import 'package:netsight/src/model/netsight_configuration.dart';
+import 'package:netsight/src/model/netsight_details_view.dart';
 import 'package:netsight/src/model/export_result.dart';
 import 'package:netsight/src/model/netsight_http_call.dart';
 import 'package:netsight/src/model/netsight_http_error.dart';
@@ -53,6 +54,10 @@ class NetSightCore {
   /// Runtime visibility toggles used by the inspector UI.
   late final NetSightVisibilityController visibility;
 
+  /// Presentation shared by the Request and Response tabs. Seeded from
+  /// [NetSightConfiguration.detailsView] and kept while the inspector is open.
+  late final ValueNotifier<NetSightDetailsView> detailsView;
+
   /// Creates netsight core instance
   NetSightCore({required NetSightConfiguration configuration}) {
     _configuration = configuration;
@@ -64,6 +69,7 @@ class NetSightCore {
       visibility: _configuration.visibility,
     );
     visibility = NetSightVisibilityController(_configuration.visibility);
+    detailsView = ValueNotifier<NetSightDetailsView>(_configuration.detailsView);
 
     _subscribeToCallChanges();
 
@@ -116,6 +122,7 @@ class NetSightCore {
     _configuration.notificationAdapter?.dispose();
     _unsubscribeFromCallChanges();
     visibility.dispose();
+    detailsView.dispose();
     inspectorOpenedListenable.dispose();
   }
 

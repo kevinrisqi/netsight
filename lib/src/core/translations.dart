@@ -306,6 +306,10 @@ class Translations {
         TranslationKey.callRequestCookies: "Cookies:",
         TranslationKey.searchFields: "Search fields",
         TranslationKey.searchFieldsHint: "Find in all fields",
+        TranslationKey.detailsSimple: "Simple",
+        TranslationKey.detailsDetail: "Detail",
+        TranslationKey.detailsNoBody: "No body",
+        TranslationKey.copyJson: "Copy JSON",
       },
     );
   }
@@ -604,6 +608,10 @@ class Translations {
         TranslationKey.callRequestCookies: "Ciasteczka:",
         TranslationKey.searchFields: "Szukaj pól",
         TranslationKey.searchFieldsHint: "Znajdź we wszystkich polach",
+        TranslationKey.detailsSimple: "Prosty",
+        TranslationKey.detailsDetail: "Szczegóły",
+        TranslationKey.detailsNoBody: "Brak treści",
+        TranslationKey.copyJson: "Kopiuj JSON",
       },
     );
   }

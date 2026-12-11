@@ -103,10 +103,12 @@ class _NetSightCallDetailsPageState extends State<CallDetailsPage>
                             CallRequestScreen(
                               call: widget.call,
                               visibility: widget.core.visibility,
+                              detailsView: widget.core.detailsView,
                             ),
                             CallResponseScreen(
                               call: widget.call,
                               visibility: widget.core.visibility,
+                              detailsView: widget.core.detailsView,
                             ),
                             CallErrorScreen(call: widget.call),
                           ],

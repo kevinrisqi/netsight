@@ -1,8 +1,11 @@
 import 'package:netsight/src/core/netsight_visibility_controller.dart';
+import 'package:netsight/src/model/netsight_details_view.dart';
 import 'package:netsight/src/utils/conversion_utils.dart';
+import 'package:netsight/src/ui/call_details/widget/call_details_view_toggle.dart';
 import 'package:netsight/src/ui/call_details/widget/call_fields_search.dart';
 import 'package:netsight/src/ui/call_details/widget/call_hidden_row.dart';
 import 'package:netsight/src/ui/call_details/widget/call_section_header.dart';
+import 'package:netsight/src/ui/call_details/widget/call_simple_body.dart';
 import 'package:netsight/src/model/netsight_cookie.dart';
 import 'package:netsight/src/model/netsight_form_data_file.dart';
 import 'package:netsight/src/model/netsight_form_data_field.dart';
@@ -15,6 +18,7 @@ import 'package:netsight/src/utils/netsight_copy_utils.dart';
 import 'package:netsight/src/utils/netsight_parser.dart';
 import 'package:netsight/src/ui/common/scroll_behavior.dart';
 import 'package:netsight/src/ui/common/json_viewer.dart';
+import 'package:netsight/src/ui/common/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Screen which displays information about call request: content, transfer,
@@ -23,7 +27,18 @@ class CallRequestScreen extends StatefulWidget {
   final NetSightHttpCall call;
   final NetSightVisibilityController? visibility;
 
-  const CallRequestScreen({super.key, required this.call, this.visibility});
+  /// Shared Simple/Detail presentation. When null the screen manages its own
+  /// state, seeded from [initialDetailsView] (Simple by default).
+  final ValueNotifier<NetSightDetailsView>? detailsView;
+  final NetSightDetailsView initialDetailsView;
+
+  const CallRequestScreen({
+    super.key,
+    required this.call,
+    this.visibility,
+    this.detailsView,
+    this.initialDetailsView = NetSightDetailsView.simple,
+  });
 
   @override
   State<CallRequestScreen> createState() => _CallRequestScreenState();
@@ -32,6 +47,54 @@ class CallRequestScreen extends StatefulWidget {
 class _CallRequestScreenState extends State<CallRequestScreen> {
   NetSightHttpCall get call => widget.call;
 
+  ValueNotifier<NetSightDetailsView>? _ownDetailsView;
+
+  NetSightDetailsView get _detailsView =>
+      widget.detailsView?.value ??
+      (_ownDetailsView ??= ValueNotifier(widget.initialDetailsView)).value;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.detailsView == null) {
+      _ownDetailsView = ValueNotifier(widget.initialDetailsView);
+    }
+    widget.detailsView?.addListener(_onSharedViewChanged);
+  }
+
+  @override
+  void didUpdateWidget(CallRequestScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.detailsView != widget.detailsView) {
+      oldWidget.detailsView?.removeListener(_onSharedViewChanged);
+      widget.detailsView?.addListener(_onSharedViewChanged);
+      if (widget.detailsView == null && _ownDetailsView == null) {
+        _ownDetailsView = ValueNotifier(widget.initialDetailsView);
+      }
+    }
+  }
+
+  void _onSharedViewChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.detailsView?.removeListener(_onSharedViewChanged);
+    _ownDetailsView?.dispose();
+    super.dispose();
+  }
+
+  void _setDetailsView(NetSightDetailsView view) {
+    if (widget.detailsView != null) {
+      widget.detailsView!.value = view;
+    } else {
+      setState(() => _ownDetailsView?.value = view);
+    }
+  }
+
   bool _hidden(NetSightVisibilitySection section) =>
       widget.visibility?.isHidden(section) ?? false;
 
@@ -39,6 +102,10 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
   Widget build(BuildContext context) {
     final effective =
         widget.visibility?.effective ?? const NetSightVisibilityConfig();
+
+    if (_detailsView == NetSightDetailsView.simple) {
+      return _buildSimpleRequest(context, effective);
+    }
     final bool hideHeaders = _hidden(
       NetSightVisibilitySection.hideRequestHeaders,
     );
@@ -420,6 +487,122 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
         },
       ),
     );
+  }
+
+  Widget _buildSimpleRequest(
+    BuildContext context,
+    NetSightVisibilityConfig effective,
+  ) {
+    final hideBody = _hidden(NetSightVisibilitySection.hideRequestBody);
+    final simpleText = NetSightCopyUtils.simpleRequestText(
+      call,
+      visibility: effective,
+    );
+    final bodyKind = NetSightCopyUtils.simpleRequestBodyKind(
+      call,
+      visibility: effective,
+    );
+    // Hidden body with nothing else to show (no query/form fallback) shows
+    // the Hidden row and disables copy, mirroring the Detail view.
+    final bool showHidden = hideBody && simpleText.isEmpty;
+    final copyEnabled = !showHidden && simpleText.isNotEmpty;
+    final summary = _requestSummary(effective);
+
+    return Container(
+      padding: const EdgeInsets.all(6),
+      child: CallFieldsSearch(
+        fields: [
+          CallSearchField('request-simple-method', call.method),
+          CallSearchField('request-simple-endpoint', summary),
+          if (!hideBody && !showHidden)
+            CallSearchField('request-body', simpleText),
+        ],
+        searchKey: const ValueKey('search-request-fields'),
+        countKey: const ValueKey('request-search-count'),
+        builder: (context, search) {
+          final Widget bodyWidget;
+          if (showHidden) {
+            bodyWidget = CallHiddenRow(
+              name: context.i18n(TranslationKey.callRequestBody),
+            );
+          } else if (bodyKind == NetSightSimpleBodyKind.none) {
+            bodyWidget = Text(
+              context.i18n(TranslationKey.detailsNoBody),
+              style: const TextStyle(
+                color: NetSightAppTheme.grey,
+                fontStyle: FontStyle.italic,
+              ),
+            );
+          } else if (bodyKind == NetSightSimpleBodyKind.json) {
+            bodyWidget = CallSimpleBody(
+              text: simpleText,
+              fieldId: 'request-body',
+              scope: search,
+            );
+          } else {
+            // Non-JSON text body: fall back to the existing body rendering.
+            bodyWidget = SelectableText(_getBodyContent(context: context));
+          }
+
+          return ScrollConfiguration(
+            behavior: CustomScrollBehavior(),
+            child: SelectionArea(
+              child: ListView(
+                children: [
+                  Row(
+                    children: [
+                      CallDetailsViewToggle(
+                        value: _detailsView,
+                        onChanged: _setDetailsView,
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        key: const ValueKey('copy-simple-request'),
+                        icon: const Icon(Icons.copy),
+                        tooltip: context.i18n(TranslationKey.copyJson),
+                        onPressed: copyEnabled
+                            ? () => NetSightCopyHelper.copy(
+                                context,
+                                simpleText,
+                                context.i18n(TranslationKey.copyJson),
+                              )
+                            : null,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    summary,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  bodyWidget,
+                  const SizedBox(height: 64),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  String _requestSummary(NetSightVisibilityConfig effective) {
+    final endpoint = NetSightCopyUtils.endpoint(
+      call,
+      visibility: effective,
+    );
+    final method = call.method.trim();
+    if (method.isEmpty) {
+      return endpoint;
+    }
+    if (endpoint.isEmpty) {
+      return method;
+    }
+    return '$method  $endpoint';
   }
 
   /// Returns body content formatted.

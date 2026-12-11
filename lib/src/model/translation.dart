@@ -273,4 +273,8 @@ enum TranslationKey {
   callRequestCookies,
   searchFields,
   searchFieldsHint,
+  detailsSimple,
+  detailsDetail,
+  detailsNoBody,
+  copyJson,
 }

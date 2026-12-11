@@ -1,6 +1,7 @@
 import 'package:netsight/src/model/netsight_http_call.dart';
 import 'package:netsight/src/model/netsight_http_request.dart';
 import 'package:netsight/src/model/netsight_http_response.dart';
+import 'package:netsight/src/model/netsight_details_view.dart';
 import 'package:netsight/src/ui/call_details/widget/call_response_screen.dart';
 import 'package:netsight/src/ui/common/xml_viewer.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,7 +38,10 @@ void main() {
         final call = _callWithContentType('image/svg+xml', body: svgBody);
 
         await tester.pumpWidget(
-          TestHelper.wrapWithMaterialApp(CallResponseScreen(call: call)),
+          TestHelper.wrapWithMaterialApp(CallResponseScreen(
+            call: call,
+            initialDetailsView: NetSightDetailsView.detail,
+          )),
         );
         await tester.pump();
 
@@ -51,7 +55,10 @@ void main() {
       final call = _callWithContentType('image/svg+xml', body: svgBody);
 
       await tester.pumpWidget(
-        TestHelper.wrapWithMaterialApp(CallResponseScreen(call: call)),
+        TestHelper.wrapWithMaterialApp(CallResponseScreen(
+            call: call,
+            initialDetailsView: NetSightDetailsView.detail,
+          )),
       );
       await tester.pump();
 
@@ -63,7 +70,10 @@ void main() {
       final call = _callWithContentType('application/xml', body: xmlBody);
 
       await tester.pumpWidget(
-        TestHelper.wrapWithMaterialApp(CallResponseScreen(call: call)),
+        TestHelper.wrapWithMaterialApp(CallResponseScreen(
+            call: call,
+            initialDetailsView: NetSightDetailsView.detail,
+          )),
       );
       await tester.pump();
 
@@ -75,7 +85,10 @@ void main() {
       final call = _callWithContentType('text/xml', body: xmlBody);
 
       await tester.pumpWidget(
-        TestHelper.wrapWithMaterialApp(CallResponseScreen(call: call)),
+        TestHelper.wrapWithMaterialApp(CallResponseScreen(
+            call: call,
+            initialDetailsView: NetSightDetailsView.detail,
+          )),
       );
       await tester.pump();
 
@@ -86,7 +99,10 @@ void main() {
       final call = _callWithContentType('image/png', body: '');
 
       await tester.pumpWidget(
-        TestHelper.wrapWithMaterialApp(CallResponseScreen(call: call)),
+        TestHelper.wrapWithMaterialApp(CallResponseScreen(
+            call: call,
+            initialDetailsView: NetSightDetailsView.detail,
+          )),
       );
       await tester.pump();
       tester.takeException(); // Consume NetworkImageLoadException from Image.network
@@ -99,7 +115,10 @@ void main() {
       final call = _callWithContentType('image/jpeg', body: '');
 
       await tester.pumpWidget(
-        TestHelper.wrapWithMaterialApp(CallResponseScreen(call: call)),
+        TestHelper.wrapWithMaterialApp(CallResponseScreen(
+            call: call,
+            initialDetailsView: NetSightDetailsView.detail,
+          )),
       );
       await tester.pump();
       tester.takeException(); // Consume NetworkImageLoadException from Image.network

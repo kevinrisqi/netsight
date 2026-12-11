@@ -1,3 +1,16 @@
+## Unreleased
+
+- Added a Simple view as the default presentation of the Request and Response
+  tabs: a compact summary line above the pretty-printed, fully expanded JSON
+  body with a one-tap copy button and search inside the displayed text.
+  Requests without a body show their query parameters as a JSON object.
+  Non-JSON bodies fall back to the existing body widgets, and hidden sections
+  keep the existing `Hidden` row and disabled copy behaviour. The full
+  sectioned view remains available via the `Simple | Detail` toggle; the
+  choice is shared by both tabs and remembered while the inspector is open.
+  Set `NetSightConfiguration.detailsView` to
+  `NetSightDetailsView.detail` to open in Detail by default.
+
 ## 1.2.0
 
 - Added `NetSightVisibilityConfig` to discard request, response, and overview

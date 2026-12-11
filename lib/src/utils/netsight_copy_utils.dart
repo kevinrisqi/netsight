@@ -1,9 +1,23 @@
 import 'dart:convert';
 
+import 'package:netsight/src/model/netsight_form_data_field.dart';
+import 'package:netsight/src/model/netsight_form_data_file.dart';
 import 'package:netsight/src/model/netsight_http_call.dart';
 import 'package:netsight/src/model/netsight_http_request.dart';
 import 'package:netsight/src/model/netsight_visibility_config.dart';
 import 'package:netsight/src/utils/curl.dart';
+
+/// Kind of body shown in the Simple view of a call details tab.
+enum NetSightSimpleBodyKind {
+  /// Pretty-printed JSON text.
+  json,
+
+  /// Plain displayable text (text/xml/other non-JSON bodies).
+  text,
+
+  /// No body at all.
+  none,
+}
 
 /// Builds plain-text clipboard payloads from a captured call.
 ///
@@ -154,6 +168,88 @@ class NetSightCopyUtils {
     return _prettyBody(call.request?.body);
   }
 
+  /// Text displayed and copied in the Simple request view.
+  ///
+  /// Returns the pretty-printed JSON body, or (when there is no body) the
+  /// query parameters as a pretty JSON object. Returns an empty string when
+  /// the request has no body and no query parameters, or when the relevant
+  /// section is hidden. Non-JSON bodies are returned via [_prettyBody].
+  static String simpleRequestText(
+    NetSightHttpCall call, {
+    NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
+  }) {
+    if (!visibility.hideRequestBody) {
+      final body = call.request?.body;
+      if (_hasBodyContent(body)) {
+        return _prettyBody(body);
+      }
+    }
+    if (!visibility.hideRequestQueryParameters) {
+      final params = call.request?.queryParameters ?? const <String, dynamic>{};
+      if (params.isNotEmpty) {
+        return _prettyQueryParameters(params);
+      }
+    }
+    // No JSON/text body to show: fall back to form data fields/files so the
+    // Simple view still shows something meaningful for form posts.
+    if (!visibility.hideRequestFormData) {
+      final fields =
+          call.request?.formDataFields ?? const <NetSightFormDataField>[];
+      final files =
+          call.request?.formDataFiles ?? const <NetSightFormDataFile>[];
+      if (fields.isNotEmpty || files.isNotEmpty) {
+        return requestFormData(call, visibility: visibility);
+      }
+    }
+    return '';
+  }
+
+  /// Kind of body the Simple request view should render for [call].
+  static NetSightSimpleBodyKind simpleRequestBodyKind(
+    NetSightHttpCall call, {
+    NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
+  }) {
+    final text = simpleRequestText(call, visibility: visibility);
+    if (text.isEmpty) {
+      return NetSightSimpleBodyKind.none;
+    }
+    return _isJsonText(text)
+        ? NetSightSimpleBodyKind.json
+        : NetSightSimpleBodyKind.text;
+  }
+
+  /// Text displayed and copied in the Simple response view.
+  ///
+  /// Returns the pretty-printed JSON body, or the plain body text. Returns an
+  /// empty string when there is no body or the body is hidden.
+  static String simpleResponseText(
+    NetSightHttpCall call, {
+    NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
+  }) {
+    if (visibility.hideResponseBody) {
+      return '';
+    }
+    final body = call.response?.body;
+    if (!_hasBodyContent(body)) {
+      return '';
+    }
+    return _prettyBody(body);
+  }
+
+  /// Kind of body the Simple response view should render for [call].
+  static NetSightSimpleBodyKind simpleResponseBodyKind(
+    NetSightHttpCall call, {
+    NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
+  }) {
+    final text = simpleResponseText(call, visibility: visibility);
+    if (text.isEmpty) {
+      return NetSightSimpleBodyKind.none;
+    }
+    return _isJsonText(text)
+        ? NetSightSimpleBodyKind.json
+        : NetSightSimpleBodyKind.text;
+  }
+
   static String request(
     NetSightHttpCall call, {
     NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
@@ -249,6 +345,50 @@ class NetSightCopyUtils {
 
   static String _join(Iterable<String> parts) =>
       parts.where((part) => part.trim().isNotEmpty).join('\n');
+
+  static bool _hasBodyContent(dynamic body) {
+    if (body == null) {
+      return false;
+    }
+    if (body is String) {
+      return body.trim().isNotEmpty;
+    }
+    if (body is Stream) {
+      return false;
+    }
+    if (body is Map) {
+      return body.isNotEmpty;
+    }
+    if (body is List) {
+      return body.isNotEmpty;
+    }
+    return true;
+  }
+
+  static String _prettyQueryParameters(Map<String, dynamic> params) {
+    try {
+      return const JsonEncoder.withIndent('  ').convert(params);
+    } catch (_) {
+      return params.toString();
+    }
+  }
+
+  static bool _isJsonText(String text) {
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) {
+      return false;
+    }
+    final first = trimmed[0];
+    if (first != '{' && first != '[') {
+      return false;
+    }
+    try {
+      jsonDecode(trimmed);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
 
   static String _prettyBody(dynamic body) {
     if (body == null) {
