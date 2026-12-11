@@ -1,4 +1,4 @@
-## Unreleased
+## 1.3.1
 
 - NetSight UI now follows the host app's light/dark theme mode instead of the
   OS setting; only brightness is inherited.
