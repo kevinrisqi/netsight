@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:netsight/src/model/translation.dart';
 import 'package:netsight/src/ui/common/context_ext.dart';
+import 'package:netsight/src/utils/netsight_json_prettier.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Body parser utility used to parsing body data.
@@ -9,29 +10,14 @@ class NetSightParser {
   static const String _jsonContentTypeSmall = 'content-type';
   static const String _jsonContentTypeBig = 'Content-Type';
   static const String _stream = 'Stream';
-  static const String _applicationJson = 'application/json';
-  static const JsonEncoder _encoder = JsonEncoder.withIndent('  ');
 
-  /// Tries to parse json. If it fails, it will return the json itself.
-  static String _parseJson(dynamic json) {
-    try {
-      return _encoder.convert(json);
-    } catch (_) {
-      return json.toString();
-    }
-  }
+  /// Pretty-prints [body] when it is JSON, sniffed by content so a missing
+  /// or non-JSON content-type cannot leave a minified one-liner behind.
+  static String prettyBody(dynamic body) =>
+      NetSightJsonPrettier.prettyBody(body);
 
-  /// Tries to parse json. If it fails, it will return the json itself.
-  static dynamic _decodeJson(dynamic body) {
-    try {
-      if (body is String) {
-        return json.decode(body);
-      }
-      return body;
-    } catch (_) {
-      return body;
-    }
-  }
+  /// Whether [body] is JSON by content, regardless of its content-type.
+  static bool isJsonBody(dynamic body) => NetSightJsonPrettier.isJsonBody(body);
 
   /// Tries to decode json. If it fails, it will return null.
   static dynamic tryDecodeJson(dynamic body) {
@@ -53,9 +39,11 @@ class NetSightParser {
     }
   }
 
-  /// Formats body based on [contentType]. If body is null it will return
-  /// [_emptyBody]. Otherwise if body type is json - it will try to format it.
-  ///
+  /// Formats body for display and export. If body is null it will return
+  /// the empty-body translation. JSON bodies — sniffed by content, not by
+  /// [contentType] — are pretty-printed with a two-space indent; everything
+  /// else passes through as text. [contentType] is kept for call-site
+  /// compatibility but no longer gates formatting.
   static String formatBody({
     required BuildContext context,
     required dynamic body,
@@ -65,35 +53,13 @@ class NetSightParser {
       if (body == null) {
         return context.i18n(TranslationKey.callRequestBodyEmpty);
       }
-
-      String bodyContent = context.i18n(TranslationKey.callRequestBodyEmpty);
-
-      if (contentType == null ||
-          !contentType.toLowerCase().contains(_applicationJson)) {
-        final bodyTemp = body.toString();
-
-        if (bodyTemp.isNotEmpty) {
-          bodyContent = bodyTemp;
-        }
-      } else {
-        if (body is String && body.contains('\n')) {
-          bodyContent = body;
-        } else {
-          if (body is String) {
-            if (body.isNotEmpty) {
-              // body is minified json, so decode it to a map and let the
-              // encoder pretty print this map
-              bodyContent = _parseJson(_decodeJson(body));
-            }
-          } else if (body is Stream) {
-            bodyContent = _stream;
-          } else {
-            bodyContent = _parseJson(body);
-          }
-        }
+      if (body is Stream) {
+        return _stream;
       }
-
-      return bodyContent;
+      final formatted = prettyBody(body);
+      return formatted.isEmpty
+          ? context.i18n(TranslationKey.callRequestBodyEmpty)
+          : formatted;
     } catch (_) {
       return context.i18n(TranslationKey.parserFailed) + body.toString();
     }

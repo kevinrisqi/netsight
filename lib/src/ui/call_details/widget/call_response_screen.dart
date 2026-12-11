@@ -90,11 +90,8 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
   int _simpleGeneration = 0;
   (int, NetSightVisibilityConfig)? _simpleFingerprint;
 
-  int get _responseContentHash => Object.hash(
-    call.response?.body,
-    call.response?.status,
-    call.duration,
-  );
+  int get _responseContentHash =>
+      Object.hash(call.response?.body, call.response?.status, call.duration);
 
   (int, NetSightVisibilityConfig) _fingerprintFor(
     NetSightVisibilityConfig effective,
@@ -299,9 +296,11 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
     final statusColor = _statusColor(context, status);
     final summaryParts = <String>[];
     if (!hideStatus && status != null) {
-      summaryParts.add(status == -1
-          ? context.i18n(TranslationKey.callResponseError)
-          : '$status');
+      summaryParts.add(
+        status == -1
+            ? context.i18n(TranslationKey.callResponseError)
+            : '$status',
+      );
     }
     summaryParts.add(ConversionUtils.formatTime(call.duration));
     if (!hideSize) {
@@ -310,8 +309,7 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
     final summary = summaryParts.join('  ·  ');
 
     final isJsonBody =
-        bodyKind == NetSightSimpleBodyKind.json &&
-        _isJsonContentType(context);
+        bodyKind == NetSightSimpleBodyKind.json && _isJsonContentType(context);
     final isTextBody = bodyKind == NetSightSimpleBodyKind.text;
     final usesFallbackWidget =
         !showHidden &&
@@ -619,7 +617,7 @@ class _BodyDataColumnState extends State<_BodyDataColumn> {
     if (widget.scope.isActive) {
       bodyContent = Opacity(
         opacity: widget.scope.hasMatch('response-body') ? 1.0 : 0.35,
-        child: widget.scope.highlight(
+        child: widget.scope.highlightSelectable(
           widget.bodyText,
           fieldId: 'response-body',
         ),
@@ -833,7 +831,8 @@ class _TextBody extends StatelessWidget {
       headers: headers,
     );
     final String ct = contentType?.toLowerCase() ?? '';
-    final bool isJson = ct.contains('json');
+    final bool isJson =
+        ct.contains('json') || NetSightParser.isJsonBody(call.response?.body);
     final bool isXml = ct.contains('xml');
 
     if (isJson && call.response?.body != null) {

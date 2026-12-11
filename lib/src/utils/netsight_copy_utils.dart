@@ -6,6 +6,7 @@ import 'package:netsight/src/model/netsight_http_call.dart';
 import 'package:netsight/src/model/netsight_http_request.dart';
 import 'package:netsight/src/model/netsight_visibility_config.dart';
 import 'package:netsight/src/utils/curl.dart';
+import 'package:netsight/src/utils/netsight_json_prettier.dart';
 
 /// Bodies whose raw text exceeds this length are pretty-printed off the UI
 /// thread (via `compute`) instead of synchronously in `build`.
@@ -27,16 +28,7 @@ String prettyPrintSimpleText(String input) {
   if (_debugPrettyPrintCount != null) {
     _debugPrettyPrintCount = _debugPrettyPrintCount! + 1;
   }
-  final trimmed = input.trim();
-  if ((trimmed.startsWith('{') && trimmed.endsWith('}')) ||
-      (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
-    try {
-      return const JsonEncoder.withIndent('  ').convert(jsonDecode(trimmed));
-    } catch (_) {
-      return input;
-    }
-  }
-  return input;
+  return NetSightJsonPrettier.prettyBody(input);
 }
 
 /// Whether [rawText] should be formatted off the UI thread.
@@ -263,8 +255,7 @@ class NetSightCopyUtils {
       }
     }
     if (!visibility.hideRequestQueryParameters) {
-      final params =
-          call.request?.queryParameters ?? const <String, dynamic>{};
+      final params = call.request?.queryParameters ?? const <String, dynamic>{};
       if (params.isNotEmpty) {
         try {
           return jsonEncode(params);
@@ -316,8 +307,7 @@ class NetSightCopyUtils {
   static NetSightSimpleBodyKind simpleRequestBodyKind(
     NetSightHttpCall call, {
     NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
-  }) =>
-      simpleBodyKindForText(simpleRequestText(call, visibility: visibility));
+  }) => simpleBodyKindForText(simpleRequestText(call, visibility: visibility));
 
   /// Text displayed and copied in the Simple response view.
   ///
@@ -341,10 +331,7 @@ class NetSightCopyUtils {
   static NetSightSimpleBodyKind simpleResponseBodyKind(
     NetSightHttpCall call, {
     NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
-  }) =>
-      simpleBodyKindForText(
-        simpleResponseText(call, visibility: visibility),
-      );
+  }) => simpleBodyKindForText(simpleResponseText(call, visibility: visibility));
 
   static String request(
     NetSightHttpCall call, {
@@ -486,35 +473,8 @@ class NetSightCopyUtils {
     }
   }
 
-  static String _prettyBody(dynamic body) {
-    if (body == null) {
-      return '';
-    }
-    if (body is String) {
-      final trimmed = body.trim();
-      if (trimmed.isEmpty) {
-        return body;
-      }
-      if ((trimmed.startsWith('{') && trimmed.endsWith('}')) ||
-          (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
-        try {
-          return const JsonEncoder.withIndent('  ')
-              .convert(jsonDecode(trimmed));
-        } catch (_) {
-          return body;
-        }
-      }
-      return body;
-    }
-    if (body is Map || body is List) {
-      try {
-        return const JsonEncoder.withIndent('  ').convert(body);
-      } catch (_) {
-        return body.toString();
-      }
-    }
-    return body.toString();
-  }
+  static String _prettyBody(dynamic body) =>
+      NetSightJsonPrettier.prettyBody(body);
 
   static String _rawBody(dynamic body) {
     if (body == null) {
