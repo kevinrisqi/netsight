@@ -341,9 +341,13 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
             if (search.isActive) {
               bodyContent = Opacity(
                 opacity: search.hasMatch('request-body') ? 1.0 : 0.35,
-                child: search.highlight(bodyText, fieldId: 'request-body'),
+                child: search.highlightSelectable(
+                  bodyText,
+                  fieldId: 'request-body',
+                ),
               );
-            } else if (isJson &&
+            } else if ((isJson ||
+                    NetSightParser.isJsonBody(call.request?.body)) &&
                 call.request?.body != null &&
                 call.request?.body is! Stream) {
               bodyContent = Padding(
@@ -669,10 +673,7 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
   }
 
   String _requestSummary(NetSightVisibilityConfig effective) {
-    final endpoint = NetSightCopyUtils.endpoint(
-      call,
-      visibility: effective,
-    );
+    final endpoint = NetSightCopyUtils.endpoint(call, visibility: effective);
     final method = call.method.trim();
     if (method.isEmpty) {
       return endpoint;

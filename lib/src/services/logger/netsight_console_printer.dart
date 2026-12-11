@@ -1,8 +1,7 @@
-import 'dart:convert';
-
 import 'package:netsight/src/model/netsight_console_log_config.dart';
 import 'package:netsight/src/model/netsight_http_call.dart';
 import 'package:netsight/src/model/netsight_http_error.dart';
+import 'package:netsight/src/utils/netsight_json_prettier.dart';
 import 'package:flutter/foundation.dart';
 
 /// Formats completed HTTP calls in a readable box for the debug console.
@@ -111,27 +110,8 @@ class NetSightConsolePrinter {
     return text;
   }
 
-  static String _prettyBody(dynamic body) {
-    if (body is String) {
-      final trimmed = body.trim();
-      if (trimmed.isEmpty) return '';
-      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-        try {
-          return const JsonEncoder.withIndent('  ')
-              .convert(jsonDecode(trimmed));
-        } catch (_) {
-          return body;
-        }
-      }
-      return body;
-    }
-
-    try {
-      return const JsonEncoder.withIndent('  ').convert(body);
-    } catch (_) {
-      return body.toString();
-    }
-  }
+  static String _prettyBody(dynamic body) =>
+      NetSightJsonPrettier.prettyBody(body);
 
   static String? _formatError(dynamic error) {
     if (error == null) return null;

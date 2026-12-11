@@ -35,6 +35,22 @@ class CallSearchScope {
   bool hasMatch(String fieldId) =>
       _matches.any((match) => match.fieldId == fieldId);
 
+  /// Displays [text] with match highlighting, staying text-selectable so
+  /// pretty-printed bodies can still be copied by selection.
+  Widget highlightSelectable(
+    String text, {
+    required String fieldId,
+    TextStyle? style,
+  }) {
+    final textStyle = style ?? const TextStyle();
+    if (!isActive || !hasMatch(fieldId)) {
+      return SelectableText(text, style: textStyle);
+    }
+    return SelectableText.rich(
+      TextSpan(style: textStyle, children: _highlightSpans(text, fieldId)),
+    );
+  }
+
   Widget highlight(String text, {required String fieldId, TextStyle? style}) {
     final textStyle = style ?? const TextStyle();
     final fieldMatches = _matches
@@ -44,6 +60,19 @@ class CallSearchScope {
       return Text(text, style: textStyle);
     }
 
+    return RichText(
+      text: TextSpan(
+        style: textStyle,
+        children: _highlightSpans(text, fieldId),
+      ),
+    );
+  }
+
+  List<InlineSpan> _highlightSpans(String text, String fieldId) {
+    final textStyle = const TextStyle();
+    final fieldMatches = _matches
+        .where((match) => match.fieldId == fieldId)
+        .toList();
     final spans = <InlineSpan>[];
     var cursor = 0;
     for (final match in fieldMatches) {
@@ -73,10 +102,7 @@ class CallSearchScope {
     if (cursor < text.length) {
       spans.add(TextSpan(text: text.substring(cursor), style: textStyle));
     }
-
-    return RichText(
-      text: TextSpan(style: textStyle, children: spans),
-    );
+    return spans;
   }
 }
 
