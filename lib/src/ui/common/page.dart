@@ -11,7 +11,12 @@ class BasePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget content = Theme(data: NetSightAppTheme.getTheme(), child: child);
+    Widget content = Theme(
+      data: NetSightAppTheme.getTheme(
+        NetSightAppTheme.resolveBrightness(context),
+      ),
+      child: child,
+    );
 
     if (Localizations.of<MaterialLocalizations>(
           context,

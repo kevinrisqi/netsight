@@ -1,3 +1,8 @@
+## Unreleased
+
+- NetSight UI now follows the host app's light/dark theme mode instead of the
+  OS setting; only brightness is inherited.
+
 ## 1.3.0
 
 - Added a Simple view as the default presentation of the Request and Response

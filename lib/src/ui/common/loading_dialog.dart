@@ -10,7 +10,9 @@ class LoadingDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Theme(
-      data: NetSightAppTheme.getTheme(),
+      data: NetSightAppTheme.getTheme(
+        NetSightAppTheme.resolveBrightness(context),
+      ),
       child: AlertDialog(
         content: Row(
           children: [
