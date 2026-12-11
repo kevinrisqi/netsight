@@ -18,6 +18,7 @@ import 'package:netsight/src/ui/common/scroll_behavior.dart';
 import 'package:netsight/src/ui/common/json_viewer.dart';
 import 'package:netsight/src/ui/common/xml_viewer.dart';
 import 'package:netsight/src/utils/num_comparison.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -79,10 +80,74 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
     }
   }
 
+  // Memoized Simple text. Recomputed only when the fingerprint below changes
+  // (response content or effective visibility) — never on search keystrokes
+  // or mode toggles. Large bodies are formatted once via compute; small
+  // bodies synchronously.
+  String? _simpleText;
+  NetSightSimpleBodyKind _simpleKind = NetSightSimpleBodyKind.none;
+  bool _simpleFormatting = false;
+  int _simpleGeneration = 0;
+  (int, NetSightVisibilityConfig)? _simpleFingerprint;
+
+  int get _responseContentHash => Object.hash(
+    call.response?.body,
+    call.response?.status,
+    call.duration,
+  );
+
+  (int, NetSightVisibilityConfig) _fingerprintFor(
+    NetSightVisibilityConfig effective,
+  ) => (_responseContentHash, effective);
+
+  void _resolveSimpleText(NetSightVisibilityConfig effective) {
+    final fingerprint = _fingerprintFor(effective);
+    if (_simpleText != null && _simpleFingerprint == fingerprint) {
+      return;
+    }
+    _simpleFingerprint = fingerprint;
+    final raw = NetSightCopyUtils.simpleResponseRawText(
+      call,
+      visibility: effective,
+    );
+    final generation = ++_simpleGeneration;
+    if (!simpleTextNeedsAsyncFormatting(raw)) {
+      _simpleText = prettyPrintSimpleText(raw);
+      _simpleKind = NetSightCopyUtils.simpleBodyKindForText(_simpleText!);
+      _simpleFormatting = false;
+      return;
+    }
+    _simpleText = null;
+    _simpleKind = NetSightSimpleBodyKind.none;
+    _simpleFormatting = true;
+    compute(prettyPrintSimpleText, raw)
+        .then((formatted) {
+          if (!mounted || generation != _simpleGeneration) {
+            return;
+          }
+          setState(() {
+            _simpleText = formatted;
+            _simpleKind = NetSightCopyUtils.simpleBodyKindForText(formatted);
+            _simpleFormatting = false;
+          });
+        })
+        .catchError((Object _) {
+          if (!mounted || generation != _simpleGeneration) {
+            return;
+          }
+          setState(() {
+            _simpleText = raw;
+            _simpleKind = NetSightCopyUtils.simpleBodyKindForText(raw);
+            _simpleFormatting = false;
+          });
+        });
+  }
+
   @override
   void dispose() {
     widget.detailsView?.removeListener(_onSharedViewChanged);
     _ownDetailsView?.dispose();
+    _simpleGeneration++;
     super.dispose();
   }
 
@@ -217,19 +282,15 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
     BuildContext context,
     NetSightVisibilityConfig effective,
   ) {
+    _resolveSimpleText(effective);
     final hideBody = _hidden(NetSightVisibilitySection.hideResponseBody);
     final hideStatus = _hidden(NetSightVisibilitySection.hideResponseStatus);
     final hideSize = _hidden(NetSightVisibilitySection.hideResponseSize);
-    final simpleText = NetSightCopyUtils.simpleResponseText(
-      call,
-      visibility: effective,
-    );
-    final bodyKind = NetSightCopyUtils.simpleResponseBodyKind(
-      call,
-      visibility: effective,
-    );
+    final simpleText = _simpleText ?? '';
+    final bodyKind = _simpleKind;
     final bool showHidden = hideBody;
-    final copyEnabled = !showHidden && simpleText.isNotEmpty;
+    final copyEnabled =
+        !showHidden && !_simpleFormatting && simpleText.isNotEmpty;
 
     final status = call.response?.status;
     final statusText = status == null || status == -1
@@ -274,88 +335,103 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
         searchKey: const ValueKey('search-response-fields'),
         countKey: const ValueKey('response-search-count'),
         builder: (context, scope) {
-          final Widget bodyWidget;
+          final Widget bodySliver;
           if (showHidden) {
-            bodyWidget = CallHiddenRow(
-              name: context.i18n(TranslationKey.callResponseBody),
+            bodySliver = SliverToBoxAdapter(
+              child: CallHiddenRow(
+                name: context.i18n(TranslationKey.callResponseBody),
+              ),
             );
-          } else if (bodyKind == NetSightSimpleBodyKind.none) {
-            bodyWidget = Text(
-              context.i18n(TranslationKey.detailsNoBody),
-              style: const TextStyle(
-                color: NetSightAppTheme.grey,
-                fontStyle: FontStyle.italic,
+          } else if (bodyKind == NetSightSimpleBodyKind.none &&
+              !_simpleFormatting) {
+            bodySliver = SliverToBoxAdapter(
+              child: Text(
+                context.i18n(TranslationKey.detailsNoBody),
+                style: const TextStyle(
+                  color: NetSightAppTheme.grey,
+                  fontStyle: FontStyle.italic,
+                ),
               ),
             );
           } else if (usesFallbackWidget) {
-            bodyWidget = _BodyDataColumn(
-              call: call,
-              visibility: widget.visibility,
-              scope: scope,
-              bodyText: simpleText,
+            bodySliver = SliverToBoxAdapter(
+              child: _BodyDataColumn(
+                call: call,
+                visibility: widget.visibility,
+                scope: scope,
+                bodyText: simpleText,
+              ),
             );
           } else {
-            bodyWidget = CallSimpleBody(
+            bodySliver = CallSimpleBody(
               text: simpleText,
               fieldId: 'response-body',
               scope: scope,
+              isFormatting: _simpleFormatting,
             );
           }
 
           return ScrollConfiguration(
             behavior: CustomScrollBehavior(),
             child: SelectionArea(
-              child: ListView(
-                children: [
-                  Row(
-                    children: [
-                      CallDetailsViewToggle(
-                        value: _detailsView,
-                        onChanged: _setDetailsView,
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        key: const ValueKey('copy-simple-response'),
-                        icon: const Icon(Icons.copy),
-                        tooltip: context.i18n(TranslationKey.copyJson),
-                        onPressed: copyEnabled
-                            ? () => NetSightCopyHelper.copy(
-                                context,
-                                simpleText,
-                                context.i18n(TranslationKey.copyJson),
-                              )
-                            : null,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      if (!hideStatus && status != null) ...[
-                        Container(
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(
-                            color: statusColor,
-                            shape: BoxShape.circle,
-                          ),
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            CallDetailsViewToggle(
+                              value: _detailsView,
+                              onChanged: _setDetailsView,
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              key: const ValueKey('copy-simple-response'),
+                              icon: const Icon(Icons.copy),
+                              tooltip: context.i18n(TranslationKey.copyJson),
+                              onPressed: copyEnabled
+                                  ? () => NetSightCopyHelper.copy(
+                                      context,
+                                      simpleText,
+                                      context.i18n(TranslationKey.copyJson),
+                                    )
+                                  : null,
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            if (!hideStatus && status != null) ...[
+                              Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: statusColor,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            Flexible(
+                              child: Text(
+                                summary,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
                       ],
-                      Flexible(
-                        child: Text(
-                          summary,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  bodyWidget,
-                  const SizedBox(height: 64),
+                  bodySliver,
+                  const SliverToBoxAdapter(child: SizedBox(height: 64)),
                 ],
               ),
             ),

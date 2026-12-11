@@ -7,6 +7,42 @@ import 'package:netsight/src/model/netsight_http_request.dart';
 import 'package:netsight/src/model/netsight_visibility_config.dart';
 import 'package:netsight/src/utils/curl.dart';
 
+/// Bodies whose raw text exceeds this length are pretty-printed off the UI
+/// thread (via `compute`) instead of synchronously in `build`.
+const int kNetSightSimpleAsyncThreshold = 100000;
+
+/// Test hook: counts [prettyPrintSimpleText] invocations when non-null, so
+/// tests can assert the Simple view memoizes instead of re-formatting on
+/// every rebuild. Null (the default) disables counting.
+int? _debugPrettyPrintCount;
+
+set debugPrettyPrintCounter(int? value) => _debugPrettyPrintCount = value;
+int? get debugPrettyPrintCounter => _debugPrettyPrintCount;
+
+/// Pretty-prints [input] as JSON with a 2-space indent.
+///
+/// This is a top-level function so it can be passed to `compute` as an
+/// isolate entry point. Non-JSON input is returned unchanged.
+String prettyPrintSimpleText(String input) {
+  if (_debugPrettyPrintCount != null) {
+    _debugPrettyPrintCount = _debugPrettyPrintCount! + 1;
+  }
+  final trimmed = input.trim();
+  if ((trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+      (trimmed.startsWith('[') && trimmed.endsWith(']'))) {
+    try {
+      return const JsonEncoder.withIndent('  ').convert(jsonDecode(trimmed));
+    } catch (_) {
+      return input;
+    }
+  }
+  return input;
+}
+
+/// Whether [rawText] should be formatted off the UI thread.
+bool simpleTextNeedsAsyncFormatting(String rawText) =>
+    rawText.length > kNetSightSimpleAsyncThreshold;
+
 /// Kind of body shown in the Simple view of a call details tab.
 enum NetSightSimpleBodyKind {
   /// Pretty-printed JSON text.
@@ -25,6 +61,11 @@ enum NetSightSimpleBodyKind {
 /// they can be unit tested without a Flutter binding.
 class NetSightCopyUtils {
   const NetSightCopyUtils._();
+
+  /// Test hook forwarding to [debugPrettyPrintCounter].
+  static int? get debugPrettyPrintCounter => _debugPrettyPrintCount;
+  static set debugPrettyPrintCounter(int? value) =>
+      _debugPrettyPrintCount = value;
 
   static String fullUrl(
     NetSightHttpCall call, {
@@ -204,12 +245,65 @@ class NetSightCopyUtils {
     return '';
   }
 
-  /// Kind of body the Simple request view should render for [call].
-  static NetSightSimpleBodyKind simpleRequestBodyKind(
+  /// Raw (not pretty-printed) Simple request text.
+  ///
+  /// Same selection logic as [simpleRequestText] — body first, then query
+  /// parameters as a JSON object, then form data — but JSON bodies are
+  /// returned unformatted so large bodies can be pretty-printed off the UI
+  /// thread with [prettyPrintSimpleText] and the result memoized. Small
+  /// bodies can keep using [simpleRequestText] directly.
+  static String simpleRequestRawText(
     NetSightHttpCall call, {
     NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
   }) {
-    final text = simpleRequestText(call, visibility: visibility);
+    if (!visibility.hideRequestBody) {
+      final body = call.request?.body;
+      if (_hasBodyContent(body)) {
+        return _rawBody(body);
+      }
+    }
+    if (!visibility.hideRequestQueryParameters) {
+      final params =
+          call.request?.queryParameters ?? const <String, dynamic>{};
+      if (params.isNotEmpty) {
+        try {
+          return jsonEncode(params);
+        } catch (_) {
+          return params.toString();
+        }
+      }
+    }
+    if (!visibility.hideRequestFormData) {
+      final fields =
+          call.request?.formDataFields ?? const <NetSightFormDataField>[];
+      final files =
+          call.request?.formDataFiles ?? const <NetSightFormDataFile>[];
+      if (fields.isNotEmpty || files.isNotEmpty) {
+        return requestFormData(call, visibility: visibility);
+      }
+    }
+    return '';
+  }
+
+  /// Raw (not pretty-printed) Simple response text. See
+  /// [simpleRequestRawText].
+  static String simpleResponseRawText(
+    NetSightHttpCall call, {
+    NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
+  }) {
+    if (visibility.hideResponseBody) {
+      return '';
+    }
+    final body = call.response?.body;
+    if (!_hasBodyContent(body)) {
+      return '';
+    }
+    return _rawBody(body);
+  }
+
+  /// Kind of body for already-resolved Simple [text]. Avoids recomputing the
+  /// text just to classify it.
+  static NetSightSimpleBodyKind simpleBodyKindForText(String text) {
     if (text.isEmpty) {
       return NetSightSimpleBodyKind.none;
     }
@@ -217,6 +311,13 @@ class NetSightCopyUtils {
         ? NetSightSimpleBodyKind.json
         : NetSightSimpleBodyKind.text;
   }
+
+  /// Kind of body the Simple request view should render for [call].
+  static NetSightSimpleBodyKind simpleRequestBodyKind(
+    NetSightHttpCall call, {
+    NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
+  }) =>
+      simpleBodyKindForText(simpleRequestText(call, visibility: visibility));
 
   /// Text displayed and copied in the Simple response view.
   ///
@@ -240,15 +341,10 @@ class NetSightCopyUtils {
   static NetSightSimpleBodyKind simpleResponseBodyKind(
     NetSightHttpCall call, {
     NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
-  }) {
-    final text = simpleResponseText(call, visibility: visibility);
-    if (text.isEmpty) {
-      return NetSightSimpleBodyKind.none;
-    }
-    return _isJsonText(text)
-        ? NetSightSimpleBodyKind.json
-        : NetSightSimpleBodyKind.text;
-  }
+  }) =>
+      simpleBodyKindForText(
+        simpleResponseText(call, visibility: visibility),
+      );
 
   static String request(
     NetSightHttpCall call, {
@@ -418,6 +514,13 @@ class NetSightCopyUtils {
       }
     }
     return body.toString();
+  }
+
+  static String _rawBody(dynamic body) {
+    if (body == null) {
+      return '';
+    }
+    return body is String ? body : body.toString();
   }
 
   static String _withoutQuery(String value) {

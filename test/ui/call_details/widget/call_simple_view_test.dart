@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -308,5 +310,126 @@ void main() {
           .data,
       '1 / 1',
     );
+  });
+
+  testWidgets('typing a search query does not re-run pretty-printing', (
+    tester,
+  ) async {
+    final call = _jsonCall();
+    NetSightCopyUtils.debugPrettyPrintCounter = 0;
+    addTearDown(() => NetSightCopyUtils.debugPrettyPrintCounter = null);
+
+    await tester.pumpWidget(
+      TestHelper.wrapWithMaterialApp(
+        CallRequestScreen(call: call, visibility: _visibility()),
+      ),
+    );
+    await tester.pump();
+    expect(find.textContaining('"email": "qa@garapin.id"'), findsOneWidget);
+    final afterFirstBuild = NetSightCopyUtils.debugPrettyPrintCounter;
+    expect(afterFirstBuild, greaterThan(0));
+
+    await tester.tap(find.byKey(const ValueKey('search-request-fields')));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).first, 'e');
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).first, 'em');
+    await tester.pump();
+    await tester.enterText(find.byType(TextField).first, 'email');
+    await tester.pump();
+
+    // Memoized: keystrokes rebuild the search bar only, not the body text.
+    expect(NetSightCopyUtils.debugPrettyPrintCounter, afterFirstBuild);
+  });
+
+  testWidgets('large JSON body is formatted off-thread and copied in full', (
+    tester,
+  ) async {
+    final items = [
+      for (var i = 0; i < 6000; i++) {'id': i, 'name': 'item-$i'},
+    ];
+    final rawBody = jsonEncode({'items': items});
+    expect(rawBody.length, greaterThan(kNetSightSimpleAsyncThreshold));
+
+    final call = NetSightHttpCall(77)
+      ..loading = false
+      ..method = 'POST'
+      ..endpoint = '/api/v1/items'
+      ..request = (NetSightHttpRequest()
+        ..headers = {'content-type': 'application/json'}
+        ..body = rawBody)
+      ..response = (NetSightHttpResponse()
+        ..status = 200
+        ..headers = {'content-type': 'application/json'}
+        ..body = rawBody);
+
+    await tester.pumpWidget(
+      TestHelper.wrapWithMaterialApp(
+        CallRequestScreen(call: call, visibility: _visibility()),
+      ),
+    );
+
+    // While the isolate formats, the parsing indicator shows and copy is
+    // disabled.
+    await tester.pump();
+    expect(find.text('Parsing JSON...'), findsOneWidget);
+    final copyButton = tester.widget<IconButton>(
+      find.byKey(const ValueKey('copy-simple-request')),
+    );
+    expect(copyButton.onPressed, isNull);
+
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    final expectedPretty = prettyPrintSimpleText(rawBody);
+    expect(find.textContaining('"name": "item-0"'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('copy-simple-request')));
+    await tester.pump();
+    expect(clipboardText, expectedPretty);
+  });
+
+  testWidgets('large response body is formatted off-thread and copied fully', (
+    tester,
+  ) async {
+    final items = [
+      for (var i = 0; i < 6000; i++) {'id': i, 'name': 'item-$i'},
+    ];
+    final rawBody = jsonEncode({'items': items});
+
+    final call = NetSightHttpCall(78)
+      ..loading = false
+      ..method = 'GET'
+      ..endpoint = '/api/v1/items'
+      ..duration = 120
+      ..request = (NetSightHttpRequest()..body = '')
+      ..response = (NetSightHttpResponse()
+        ..status = 200
+        ..size = rawBody.length
+        ..headers = {'content-type': 'application/json'}
+        ..body = rawBody);
+
+    await tester.pumpWidget(
+      TestHelper.wrapWithMaterialApp(
+        CallResponseScreen(call: call, visibility: _visibility()),
+      ),
+    );
+    await tester.pump();
+    expect(find.text('Parsing JSON...'), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.textContaining('"name": "item-0"'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('copy-simple-response')));
+    await tester.pump();
+    expect(clipboardText, prettyPrintSimpleText(rawBody));
   });
 }
