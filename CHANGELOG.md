@@ -1,3 +1,12 @@
+## Unreleased
+
+## 1.3.2
+
+- Request and response JSON bodies are now always pretty-printed with a
+  two-space indent, regardless of content-type (including `text/plain`,
+  missing, already-multiline, or `+json` bodies). Display, search, copy
+  payloads, console logging, and exports share one simple formatter.
+
 ## 1.3.1
 
 - NetSight UI now follows the host app's light/dark theme mode instead of the
