@@ -48,7 +48,11 @@ void main() {
 
       await tester.pumpWidget(
         TestHelper.wrapWithMaterialApp(
-          CallRequestScreen(call: call, visibility: controller),
+          CallRequestScreen(
+            call: call,
+            visibility: controller,
+            initialDetailsView: NetSightDetailsView.detail,
+          ),
         ),
       );
 
@@ -75,7 +79,11 @@ void main() {
 
       await tester.pumpWidget(
         TestHelper.wrapWithMaterialApp(
-          CallResponseScreen(call: call, visibility: controller),
+          CallResponseScreen(
+            call: call,
+            visibility: controller,
+            initialDetailsView: NetSightDetailsView.detail,
+          ),
         ),
       );
 
@@ -116,7 +124,11 @@ void main() {
 
       await tester.pumpWidget(
         TestHelper.wrapWithMaterialApp(
-          CallRequestScreen(call: _call(), visibility: controller),
+          CallRequestScreen(
+            call: _call(),
+            visibility: controller,
+            initialDetailsView: NetSightDetailsView.detail,
+          ),
         ),
       );
 

@@ -142,6 +142,120 @@ void main() {
       expect(curl, isNot(contains('token=abc')));
     });
 
+    test('simpleRequestText pretty-prints a JSON body', () {
+      final call = _call();
+
+      expect(
+        NetSightCopyUtils.simpleRequestText(call),
+        '{\n  "user": {\n    "name": "John"\n  }\n}',
+      );
+      expect(
+        NetSightCopyUtils.simpleRequestBodyKind(call),
+        NetSightSimpleBodyKind.json,
+      );
+    });
+
+    test('simpleRequestText shows query parameters as JSON for a GET', () {
+      final call = NetSightHttpCall(9)
+        ..method = 'GET'
+        ..endpoint = '/api/items'
+        ..request = (NetSightHttpRequest()
+          ..body = ''
+          ..queryParameters = {'page': 2, 'q': 'dart'});
+
+      expect(
+        NetSightCopyUtils.simpleRequestText(call),
+        '{\n  "page": 2,\n  "q": "dart"\n}',
+      );
+      expect(
+        NetSightCopyUtils.simpleRequestBodyKind(call),
+        NetSightSimpleBodyKind.json,
+      );
+    });
+
+    test('simpleRequestText is empty when there is no body or query', () {
+      final call = NetSightHttpCall(10)
+        ..method = 'GET'
+        ..endpoint = '/api/items'
+        ..request = (NetSightHttpRequest()
+          ..body = ''
+          ..queryParameters = {});
+
+      expect(NetSightCopyUtils.simpleRequestText(call), isEmpty);
+      expect(
+        NetSightCopyUtils.simpleRequestBodyKind(call),
+        NetSightSimpleBodyKind.none,
+      );
+    });
+
+    test('simpleRequestText falls back to query params when body hidden', () {
+      final call = _call();
+      const visibility = NetSightVisibilityConfig(hideRequestBody: true);
+
+      expect(
+        NetSightCopyUtils.simpleRequestText(call, visibility: visibility),
+        '{\n  "token": "abc",\n  "page": 2\n}',
+      );
+    });
+
+    test('simple texts are empty when the body is hidden', () {
+      final call = _call();
+
+      expect(
+        NetSightCopyUtils.simpleRequestText(
+          call,
+          visibility: const NetSightVisibilityConfig(
+            hideRequestBody: true,
+            hideRequestQueryParameters: true,
+            hideRequestFormData: true,
+          ),
+        ),
+        isEmpty,
+      );
+      expect(
+        NetSightCopyUtils.simpleResponseText(
+          call,
+          visibility: const NetSightVisibilityConfig(hideResponseBody: true),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('simpleResponseText pretty-prints a JSON body', () {
+      final call = _call();
+
+      expect(
+        NetSightCopyUtils.simpleResponseText(call),
+        '{\n  "ok": true\n}',
+      );
+      expect(
+        NetSightCopyUtils.simpleResponseBodyKind(call),
+        NetSightSimpleBodyKind.json,
+      );
+    });
+
+    test('simpleResponseText returns plain text for non-JSON bodies', () {
+      final call = NetSightHttpCall(11)
+        ..response = (NetSightHttpResponse()..body = 'plain text body');
+
+      expect(NetSightCopyUtils.simpleResponseText(call), 'plain text body');
+      expect(
+        NetSightCopyUtils.simpleResponseBodyKind(call),
+        NetSightSimpleBodyKind.text,
+      );
+    });
+
+    test('simpleResponseText is empty for an empty body', () {
+      final call = NetSightHttpCall(12)
+        ..response = (NetSightHttpResponse()..body = '');
+
+      expect(NetSightCopyUtils.simpleResponseText(call), isEmpty);
+      expect(
+        NetSightCopyUtils.simpleResponseBodyKind(call),
+        NetSightSimpleBodyKind.none,
+      );
+    });
+
     test('omits only the hidden response body', () {
       final call = _call();
       const visibility = NetSightVisibilityConfig(hideResponseBody: true);

@@ -3,6 +3,7 @@ export 'package:netsight/src/core/netsight_adapter.dart';
 export 'package:netsight/src/core/netsight_core.dart';
 export 'package:netsight/src/model/netsight_configuration.dart';
 export 'package:netsight/src/model/netsight_console_log_config.dart';
+export 'package:netsight/src/model/netsight_details_view.dart';
 export 'package:netsight/src/model/netsight_cookie.dart';
 export 'package:netsight/src/model/netsight_form_data_field.dart';
 export 'package:netsight/src/model/netsight_form_data_file.dart';

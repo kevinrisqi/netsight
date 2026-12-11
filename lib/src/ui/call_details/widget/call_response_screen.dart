@@ -1,5 +1,9 @@
 import 'package:netsight/src/core/netsight_visibility_controller.dart';
+import 'package:netsight/src/model/netsight_details_view.dart';
 import 'package:netsight/src/utils/conversion_utils.dart';
+import 'package:netsight/src/ui/call_details/widget/call_details_view_toggle.dart';
+import 'package:netsight/src/ui/call_details/widget/call_simple_body.dart';
+import 'package:netsight/src/ui/common/theme.dart';
 import 'package:netsight/src/model/netsight_visibility_config.dart';
 import 'package:netsight/src/ui/call_details/widget/call_fields_search.dart';
 import 'package:netsight/src/ui/call_details/widget/call_hidden_row.dart';
@@ -14,18 +18,149 @@ import 'package:netsight/src/ui/common/scroll_behavior.dart';
 import 'package:netsight/src/ui/common/json_viewer.dart';
 import 'package:netsight/src/ui/common/xml_viewer.dart';
 import 'package:netsight/src/utils/num_comparison.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 /// Screen which displays information about HTTP call response.
-class CallResponseScreen extends StatelessWidget {
-  const CallResponseScreen({super.key, required this.call, this.visibility});
+class CallResponseScreen extends StatefulWidget {
+  const CallResponseScreen({
+    super.key,
+    required this.call,
+    this.visibility,
+    this.detailsView,
+    this.initialDetailsView = NetSightDetailsView.simple,
+  });
 
   final NetSightHttpCall call;
   final NetSightVisibilityController? visibility;
 
+  /// Shared Simple/Detail presentation. When null the screen manages its own
+  /// state, seeded from [initialDetailsView] (Simple by default).
+  final ValueNotifier<NetSightDetailsView>? detailsView;
+  final NetSightDetailsView initialDetailsView;
+
+  @override
+  State<CallResponseScreen> createState() => _CallResponseScreenState();
+}
+
+class _CallResponseScreenState extends State<CallResponseScreen> {
+  NetSightHttpCall get call => widget.call;
+
+  ValueNotifier<NetSightDetailsView>? _ownDetailsView;
+
+  NetSightDetailsView get _detailsView =>
+      widget.detailsView?.value ??
+      (_ownDetailsView ??= ValueNotifier(widget.initialDetailsView)).value;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.detailsView == null) {
+      _ownDetailsView = ValueNotifier(widget.initialDetailsView);
+    }
+    widget.detailsView?.addListener(_onSharedViewChanged);
+  }
+
+  @override
+  void didUpdateWidget(CallResponseScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.detailsView != widget.detailsView) {
+      oldWidget.detailsView?.removeListener(_onSharedViewChanged);
+      widget.detailsView?.addListener(_onSharedViewChanged);
+      if (widget.detailsView == null && _ownDetailsView == null) {
+        _ownDetailsView = ValueNotifier(widget.initialDetailsView);
+      }
+    }
+  }
+
+  void _onSharedViewChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  // Memoized Simple text. Recomputed only when the fingerprint below changes
+  // (response content or effective visibility) — never on search keystrokes
+  // or mode toggles. Large bodies are formatted once via compute; small
+  // bodies synchronously.
+  String? _simpleText;
+  NetSightSimpleBodyKind _simpleKind = NetSightSimpleBodyKind.none;
+  bool _simpleFormatting = false;
+  int _simpleGeneration = 0;
+  (int, NetSightVisibilityConfig)? _simpleFingerprint;
+
+  int get _responseContentHash => Object.hash(
+    call.response?.body,
+    call.response?.status,
+    call.duration,
+  );
+
+  (int, NetSightVisibilityConfig) _fingerprintFor(
+    NetSightVisibilityConfig effective,
+  ) => (_responseContentHash, effective);
+
+  void _resolveSimpleText(NetSightVisibilityConfig effective) {
+    final fingerprint = _fingerprintFor(effective);
+    if (_simpleText != null && _simpleFingerprint == fingerprint) {
+      return;
+    }
+    _simpleFingerprint = fingerprint;
+    final raw = NetSightCopyUtils.simpleResponseRawText(
+      call,
+      visibility: effective,
+    );
+    final generation = ++_simpleGeneration;
+    if (!simpleTextNeedsAsyncFormatting(raw)) {
+      _simpleText = prettyPrintSimpleText(raw);
+      _simpleKind = NetSightCopyUtils.simpleBodyKindForText(_simpleText!);
+      _simpleFormatting = false;
+      return;
+    }
+    _simpleText = null;
+    _simpleKind = NetSightSimpleBodyKind.none;
+    _simpleFormatting = true;
+    compute(prettyPrintSimpleText, raw)
+        .then((formatted) {
+          if (!mounted || generation != _simpleGeneration) {
+            return;
+          }
+          setState(() {
+            _simpleText = formatted;
+            _simpleKind = NetSightCopyUtils.simpleBodyKindForText(formatted);
+            _simpleFormatting = false;
+          });
+        })
+        .catchError((Object _) {
+          if (!mounted || generation != _simpleGeneration) {
+            return;
+          }
+          setState(() {
+            _simpleText = raw;
+            _simpleKind = NetSightCopyUtils.simpleBodyKindForText(raw);
+            _simpleFormatting = false;
+          });
+        });
+  }
+
+  @override
+  void dispose() {
+    widget.detailsView?.removeListener(_onSharedViewChanged);
+    _ownDetailsView?.dispose();
+    _simpleGeneration++;
+    super.dispose();
+  }
+
+  void _setDetailsView(NetSightDetailsView view) {
+    if (widget.detailsView != null) {
+      widget.detailsView!.value = view;
+    } else {
+      setState(() => _ownDetailsView?.value = view);
+    }
+  }
+
   bool _hidden(NetSightVisibilitySection section) =>
-      visibility?.isHidden(section) ?? false;
+      widget.visibility?.isHidden(section) ?? false;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +173,12 @@ class CallResponseScreen extends StatelessWidget {
       );
     }
 
-    final effective = visibility?.effective ?? const NetSightVisibilityConfig();
+    final effective =
+        widget.visibility?.effective ?? const NetSightVisibilityConfig();
+
+    if (_detailsView == NetSightDetailsView.simple) {
+      return _buildSimpleResponse(context, effective);
+    }
     final hideHeaders = _hidden(NetSightVisibilitySection.hideResponseHeaders);
     final hideBody = _hidden(NetSightVisibilitySection.hideResponseBody);
     final hideStatus = _hidden(NetSightVisibilitySection.hideResponseStatus);
@@ -56,6 +196,7 @@ class CallResponseScreen extends StatelessWidget {
     final headers = hideHeaders
         ? const <String, String>{}
         : call.response?.headers ?? const <String, String>{};
+    final visibility = widget.visibility;
     final bodyText = hideBody
         ? ''
         : NetSightCopyUtils.responseBody(call, visibility: effective);
@@ -97,6 +238,11 @@ class CallResponseScreen extends StatelessWidget {
           child: SelectionArea(
             child: ListView(
               children: [
+                CallDetailsViewToggle(
+                  value: _detailsView,
+                  onChanged: _setDetailsView,
+                ),
+                const SizedBox(height: 8),
                 _GeneralDataColumn(
                   call: call,
                   visibility: visibility,
@@ -130,6 +276,193 @@ class CallResponseScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  Widget _buildSimpleResponse(
+    BuildContext context,
+    NetSightVisibilityConfig effective,
+  ) {
+    _resolveSimpleText(effective);
+    final hideBody = _hidden(NetSightVisibilitySection.hideResponseBody);
+    final hideStatus = _hidden(NetSightVisibilitySection.hideResponseStatus);
+    final hideSize = _hidden(NetSightVisibilitySection.hideResponseSize);
+    final simpleText = _simpleText ?? '';
+    final bodyKind = _simpleKind;
+    final bool showHidden = hideBody;
+    final copyEnabled =
+        !showHidden && !_simpleFormatting && simpleText.isNotEmpty;
+
+    final status = call.response?.status;
+    final statusText = status == null || status == -1
+        ? context.i18n(TranslationKey.callResponseError)
+        : '$status';
+    final statusColor = _statusColor(context, status);
+    final summaryParts = <String>[];
+    if (!hideStatus && status != null) {
+      summaryParts.add(status == -1
+          ? context.i18n(TranslationKey.callResponseError)
+          : '$status');
+    }
+    summaryParts.add(ConversionUtils.formatTime(call.duration));
+    if (!hideSize) {
+      summaryParts.add(ConversionUtils.formatBytes(call.response?.size ?? 0));
+    }
+    final summary = summaryParts.join('  ·  ');
+
+    final isJsonBody =
+        bodyKind == NetSightSimpleBodyKind.json &&
+        _isJsonContentType(context);
+    final isTextBody = bodyKind == NetSightSimpleBodyKind.text;
+    final usesFallbackWidget =
+        !showHidden &&
+        bodyKind != NetSightSimpleBodyKind.none &&
+        !isJsonBody &&
+        !isTextBody;
+
+    return Container(
+      padding: const EdgeInsets.all(6),
+      child: CallFieldsSearch(
+        fields: [
+          if (!hideStatus) CallSearchField('response-status-value', statusText),
+          if (!hideSize)
+            CallSearchField(
+              'response-bytes-value',
+              ConversionUtils.formatBytes(call.response?.size ?? 0),
+            ),
+          if (!showHidden && simpleText.isNotEmpty)
+            CallSearchField('response-body', simpleText),
+        ],
+        searchKey: const ValueKey('search-response-fields'),
+        countKey: const ValueKey('response-search-count'),
+        builder: (context, scope) {
+          final Widget bodySliver;
+          if (showHidden) {
+            bodySliver = SliverToBoxAdapter(
+              child: CallHiddenRow(
+                name: context.i18n(TranslationKey.callResponseBody),
+              ),
+            );
+          } else if (bodyKind == NetSightSimpleBodyKind.none &&
+              !_simpleFormatting) {
+            bodySliver = SliverToBoxAdapter(
+              child: Text(
+                context.i18n(TranslationKey.detailsNoBody),
+                style: const TextStyle(
+                  color: NetSightAppTheme.grey,
+                  fontStyle: FontStyle.italic,
+                ),
+              ),
+            );
+          } else if (usesFallbackWidget) {
+            bodySliver = SliverToBoxAdapter(
+              child: _BodyDataColumn(
+                call: call,
+                visibility: widget.visibility,
+                scope: scope,
+                bodyText: simpleText,
+              ),
+            );
+          } else {
+            bodySliver = CallSimpleBody(
+              text: simpleText,
+              fieldId: 'response-body',
+              scope: scope,
+              isFormatting: _simpleFormatting,
+            );
+          }
+
+          return ScrollConfiguration(
+            behavior: CustomScrollBehavior(),
+            child: SelectionArea(
+              child: CustomScrollView(
+                slivers: [
+                  SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            CallDetailsViewToggle(
+                              value: _detailsView,
+                              onChanged: _setDetailsView,
+                            ),
+                            const Spacer(),
+                            IconButton(
+                              key: const ValueKey('copy-simple-response'),
+                              icon: const Icon(Icons.copy),
+                              tooltip: context.i18n(TranslationKey.copyJson),
+                              onPressed: copyEnabled
+                                  ? () => NetSightCopyHelper.copy(
+                                      context,
+                                      simpleText,
+                                      context.i18n(TranslationKey.copyJson),
+                                    )
+                                  : null,
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            if (!hideStatus && status != null) ...[
+                              Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  color: statusColor,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                            ],
+                            Flexible(
+                              child: Text(
+                                summary,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                      ],
+                    ),
+                  ),
+                  bodySliver,
+                  const SliverToBoxAdapter(child: SizedBox(height: 64)),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Color _statusColor(BuildContext context, int? status) {
+    if (status == null || status == -1 || status >= 500) {
+      return NetSightAppTheme.red;
+    }
+    if (status >= 400) {
+      return NetSightAppTheme.orange;
+    }
+    if (status >= 300) {
+      return NetSightAppTheme.blue;
+    }
+    if (status >= 200) {
+      return NetSightAppTheme.green;
+    }
+    return NetSightAppTheme.grey;
+  }
+
+  bool _isJsonContentType(BuildContext context) {
+    final ct = NetSightParser.getContentType(
+      context: context,
+      headers: call.response?.headers,
+    );
+    return ct != null && ct.toLowerCase().contains('json');
   }
 }
 

@@ -99,6 +99,35 @@ all selected by default), case-insensitive search across message, tag and error
 text with highlighted matches, a visible/total count, clear, copy all visible,
 share visible, auto-scroll, and per-entry copy. Long-press copy is preserved.
 
+## Simple view
+
+The Request and Response tabs open in a **Simple** view by default, made for
+QA checks: one compact summary line (method + endpoint for requests; status,
+duration, and size for responses) above the pretty-printed body, with a
+one-tap copy button in the header. The JSON is plain selectable text —
+everything expanded, no tree to unfold — and the search icon searches inside
+it. Requests without a body (e.g. GET) show their query parameters as a JSON
+object instead. A **Simple | Detail** segmented toggle at the top of each tab
+switches to the full sectioned view; the choice is shared by both tabs and
+remembered while the inspector is open.
+
+Non-JSON bodies (XML, plain text, form data, images, video, and oversized
+bodies) fall back to the same body widget the Detail view renders. Hidden
+sections behave exactly as in Detail: a hidden body shows the `Hidden` row
+and the copy button is disabled, and hidden status/size values are left out
+of the summary line.
+
+Open in Detail by default when you prefer the full view:
+
+```dart
+final netsight = NetSight(
+  configuration: NetSightConfiguration(
+    navigatorKey: navigatorKey,
+    detailsView: NetSightDetailsView.detail,
+  ),
+);
+```
+
 ## Console logging
 
 Console printing is off by default. Opt in through `NetSightConsoleLogConfig`;

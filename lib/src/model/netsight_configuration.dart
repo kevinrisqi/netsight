@@ -1,6 +1,7 @@
 import 'package:netsight/src/model/netsight_console_log_config.dart';
 import 'package:netsight/src/services/logger/netsight_logger.dart';
 import 'package:netsight/src/services/notification/netsight_notification_adapter.dart';
+import 'package:netsight/src/model/netsight_details_view.dart';
 import 'package:netsight/src/model/netsight_visibility_config.dart';
 import 'package:netsight/src/services/storage/netsight_memory_storage.dart';
 import 'package:netsight/src/services/storage/netsight_storage.dart';
@@ -65,6 +66,10 @@ class NetSightConfiguration extends Equatable {
   /// Console printing of completed HTTP calls. Disabled by default.
   final NetSightConsoleLogConfig consoleLogging;
 
+  /// Which presentation the Request and Response tabs open with.
+  /// Defaults to [NetSightDetailsView.simple].
+  final NetSightDetailsView detailsView;
+
   NetSightConfiguration({
     this.notificationAdapter,
     this.showOverlayBubble = false,
@@ -78,6 +83,7 @@ class NetSightConfiguration extends Equatable {
     this.redactionReplacement = '[REDACTED]',
     this.visibility = const NetSightVisibilityConfig(),
     this.consoleLogging = const NetSightConsoleLogConfig(),
+    this.detailsView = NetSightDetailsView.simple,
     GlobalKey<NavigatorState>? navigatorKey,
     NetSightStorage? storage,
     NetSightLogger? logger,
@@ -100,6 +106,7 @@ class NetSightConfiguration extends Equatable {
     String? redactionReplacement,
     NetSightVisibilityConfig? visibility,
     NetSightConsoleLogConfig? consoleLogging,
+    NetSightDetailsView? detailsView,
     NetSightStorage? netsightStorage,
     NetSightLogger? netsightLogger,
   }) => NetSightConfiguration(
@@ -116,6 +123,7 @@ class NetSightConfiguration extends Equatable {
     redactionReplacement: redactionReplacement ?? this.redactionReplacement,
     visibility: visibility ?? this.visibility,
     consoleLogging: consoleLogging ?? this.consoleLogging,
+    detailsView: detailsView ?? this.detailsView,
     navigatorKey: navigatorKey ?? this.navigatorKey,
     storage: netsightStorage ?? this.netsightStorage,
     logger: netsightLogger ?? this.netsightLogger,
@@ -135,6 +143,7 @@ class NetSightConfiguration extends Equatable {
     redactionReplacement,
     visibility,
     consoleLogging,
+    detailsView,
     navigatorKey,
     netsightStorage,
     netsightLogger,
