@@ -32,6 +32,10 @@ final dio = Dio()..interceptors.add(dioAdapter);
 
 ## Filtering calls
 
+The NetSight UI follows the host app's light/dark theme mode (`themeMode`);
+only the brightness is inherited — NetSight keeps its own fonts, colors, and
+component themes.
+
 The inspector's filter icon in the calls-list app bar opens a dialog with
 multi-select HTTP method (including `Other`) and status groups
 (`Pending`, `1xx`–`5xx`, `Error/no response`), plus an "Only duplicates"

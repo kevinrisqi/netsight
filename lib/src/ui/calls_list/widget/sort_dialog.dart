@@ -20,7 +20,9 @@ class SortDialog extends StatelessWidget {
     CallsListSortOption currentSortOption = sortOption;
     bool currentSortAscending = sortAscending;
     return Theme(
-      data: NetSightAppTheme.getTheme(),
+      data: NetSightAppTheme.getTheme(
+        NetSightAppTheme.resolveBrightness(context),
+      ),
       child: StatefulBuilder(
         builder: (context, setState) {
           return AlertDialog(

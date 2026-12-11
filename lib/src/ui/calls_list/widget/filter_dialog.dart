@@ -14,7 +14,9 @@ class FilterDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     CallsListFilter currentFilter = filter;
     return Theme(
-      data: NetSightAppTheme.getTheme(),
+      data: NetSightAppTheme.getTheme(
+        NetSightAppTheme.resolveBrightness(context),
+      ),
       child: StatefulBuilder(
         builder: (context, setState) {
           void toggleMethod(CallsListMethod method) => setState(() {
