@@ -77,7 +77,8 @@ class NetSightAppTheme {
       context,
       (widget) => widget is MaterialApp || widget is Theme,
     );
-    if (materialUiDistance >= 0 && materialUiDistance < nearestDistance) {
+    if (materialUiDistance >= 0 &&
+        (nearestDistance < 0 || materialUiDistance < nearestDistance)) {
       brightness = Theme.maybeBrightnessOf(context);
     }
 

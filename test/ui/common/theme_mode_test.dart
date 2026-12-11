@@ -177,4 +177,67 @@ void main() {
       expect(material_ui.Theme.of(context).brightness, Brightness.dark);
     });
   });
+
+  group('material_ui host apps', () {
+    Future<void> pumpMaterialUiHost(
+      WidgetTester tester, {
+      required material_ui.ThemeMode themeMode,
+      required bool platformDark,
+    }) async {
+      tester.platformDispatcher.platformBrightnessTestValue = platformDark
+          ? Brightness.dark
+          : Brightness.light;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+      await tester.pumpWidget(
+        material_ui.MaterialApp(
+          themeMode: themeMode,
+          theme: material_ui.ThemeData.light(),
+          darkTheme: material_ui.ThemeData.dark(),
+          home: _probeChild(),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('forced light wins over a dark OS', (tester) async {
+      await pumpMaterialUiHost(
+        tester,
+        themeMode: material_ui.ThemeMode.light,
+        platformDark: true,
+      );
+
+      expect(_netsightBrightness(tester), Brightness.light);
+    });
+
+    testWidgets('forced dark wins over a light OS', (tester) async {
+      await pumpMaterialUiHost(
+        tester,
+        themeMode: material_ui.ThemeMode.dark,
+        platformDark: false,
+      );
+
+      expect(_netsightBrightness(tester), Brightness.dark);
+    });
+
+    testWidgets('the nearest app theme wins when both libraries are nested', (
+      tester,
+    ) async {
+      tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+      addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.light(),
+          home: material_ui.Theme(
+            data: material_ui.ThemeData.dark(),
+            child: _probeChild(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(_netsightBrightness(tester), Brightness.dark);
+    });
+  });
 }
