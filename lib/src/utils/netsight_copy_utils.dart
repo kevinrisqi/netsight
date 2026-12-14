@@ -480,7 +480,21 @@ class NetSightCopyUtils {
     if (body == null) {
       return '';
     }
-    return body is String ? body : body.toString();
+    if (body is String) {
+      return body;
+    }
+    // Already-decoded JSON (e.g. Dio's Map/List response data) must be
+    // re-encoded as JSON: `toString()` yields Dart map syntax
+    // (`{key: value}`) which the prettier can't parse, so the Simple view
+    // would show it as one unformatted blob.
+    if (body is Map || body is List) {
+      try {
+        return jsonEncode(body, toEncodable: (Object? o) => o.toString());
+      } catch (_) {
+        return body.toString();
+      }
+    }
+    return body.toString();
   }
 
   static String _withoutQuery(String value) {

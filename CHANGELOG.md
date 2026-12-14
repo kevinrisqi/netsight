@@ -1,3 +1,12 @@
+## Unreleased
+
+- Simple view now pretty-prints request/response bodies that Dio has
+  already decoded into a `Map`/`List`. Previously they were shown as one
+  unformatted line of Dart map syntax (`{data: [{id: ...`).
+- Copied cURL commands encode `Map`/`List` request bodies as JSON instead
+  of Dart map syntax, escape single quotes and backslashes in `--data`,
+  and no longer emit `--data $'null'` for a null body.
+
 ## 1.3.3
 
 - Simple view JSON bodies are now syntax-highlighted like the Racoon
