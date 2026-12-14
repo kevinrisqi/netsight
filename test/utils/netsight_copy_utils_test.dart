@@ -273,5 +273,35 @@ void main() {
         isNot(contains('"ok"')),
       );
     });
+
+    test('pretty-prints already-decoded Map/List bodies vertically', () {
+      final call = _call()
+        ..response!.body = <String, dynamic>{
+          'data': [
+            {'id': 'ep-1', 'subtitles': <dynamic>[], 'price': 0},
+          ],
+        };
+
+      final raw = NetSightCopyUtils.simpleResponseRawText(call);
+      expect(raw, isNot(contains('{data:')));
+
+      final pretty = prettyPrintSimpleText(raw);
+      expect(
+        pretty,
+        '{\n'
+        '  "data": [\n'
+        '    {\n'
+        '      "id": "ep-1",\n'
+        '      "subtitles": [],\n'
+        '      "price": 0\n'
+        '    }\n'
+        '  ]\n'
+        '}',
+      );
+      expect(
+        NetSightCopyUtils.simpleBodyKindForText(pretty),
+        NetSightSimpleBodyKind.json,
+      );
+    });
   });
 }

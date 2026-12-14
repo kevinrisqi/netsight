@@ -12,7 +12,10 @@ import 'dart:convert';
 class NetSightJsonPrettier {
   const NetSightJsonPrettier._();
 
-  static const JsonEncoder _encoder = JsonEncoder.withIndent('  ');
+  static final JsonEncoder _encoder = JsonEncoder.withIndent(
+    '  ',
+    (Object? o) => o.toString(),
+  );
 
   /// Whether [body] looks like a JSON object or array, by content alone.
   static bool isJsonBody(dynamic body) {

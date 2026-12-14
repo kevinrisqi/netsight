@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:netsight/src/model/netsight_http_call.dart';
 
 class Curl {
@@ -18,11 +20,16 @@ class Curl {
       curlCmd.write(' -H "${header.key}: ${header.value}"');
     }
 
-    final String? requestBody = call.request?.body.toString();
-    if (requestBody?.isNotEmpty ?? false) {
-      // try to keep to a single line and use a subshell to preserve any line
-      // breaks
-      curlCmd.write(" --data \$'${requestBody?.replaceAll("\n", r"\n")}'");
+    final String requestBody = _bodyText(call.request?.body);
+    if (requestBody.isNotEmpty) {
+      // Keep to a single line with ANSI-C quoting (`$'...'`): backslashes and
+      // single quotes are escaped so the payload reaches the server verbatim,
+      // and line breaks become `\n`.
+      final String escaped = requestBody
+          .replaceAll(r'\', r'\\')
+          .replaceAll("'", r"\'")
+          .replaceAll('\n', r'\n');
+      curlCmd.write(" --data \$'$escaped'");
     }
 
     final Map<String, dynamic>? queryParamMap = call.request?.queryParameters;
@@ -59,5 +66,25 @@ class Curl {
     }
 
     return curlCmd.toString();
+  }
+
+  /// Request body as sent on the wire. Already-decoded JSON (`Map`/`List`,
+  /// as Dio stores it) is re-encoded as JSON; `toString()` would produce
+  /// Dart map syntax (`{key: value}`) that no server accepts.
+  static String _bodyText(dynamic body) {
+    if (body == null) {
+      return '';
+    }
+    if (body is String) {
+      return body;
+    }
+    if (body is Map || body is List) {
+      try {
+        return jsonEncode(body, toEncodable: (Object? o) => o.toString());
+      } catch (_) {
+        return body.toString();
+      }
+    }
+    return body.toString();
   }
 }
