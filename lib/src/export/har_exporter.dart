@@ -194,7 +194,7 @@ Map<String, dynamic>? _postData(NetSightHttpRequest? request) {
           {'name': field.name, 'value': field.value},
         for (final file in request.formDataFiles ?? const [])
           {
-            'name': 'file',
+            'name': file.fieldName ?? 'file',
             if (file.fileName != null) 'fileName': file.fileName,
             if (_validMime(file.contentType) != null)
               'contentType': file.contentType,

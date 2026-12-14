@@ -96,6 +96,7 @@ class NetSightDioAdapter extends InterceptorsWrapper with NetSightAdapter {
               entry.value.filename,
               entry.value.contentType.toString(),
               entry.value.length,
+              fieldName: entry.key,
             ),
           );
         }

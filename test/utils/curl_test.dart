@@ -160,6 +160,16 @@ void main() {
       expect(cmd.toLowerCase(), isNot(contains('content-type')));
     });
 
+    test('uses the captured multipart field name for files', () {
+      final call = _call('');
+      call.request!.formDataFiles = [
+        NetSightFormDataFile('a.png', 'image/png', 12, fieldName: 'avatar'),
+      ];
+      final cmd = Curl.getCurlCommand(call);
+
+      expect(cmd, contains("-F 'avatar=@a.png;type=image/png'"));
+    });
+
     test('treats the legacy Form data placeholder body as form data', () {
       final call = _call('Form data');
       call.request!.formDataFields = [NetSightFormDataField('a', '1')];

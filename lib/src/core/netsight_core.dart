@@ -282,6 +282,7 @@ class NetSightCore {
     context: context,
     calls: getCalls(),
     exporter: exporter,
+    visibility: visibility.effective,
   );
 
   /// Replays given [originalCall].

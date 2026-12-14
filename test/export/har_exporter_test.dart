@@ -4,7 +4,6 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:netsight/netsight.dart';
-import 'package:netsight/src/export/har_exporter.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 import '../mock/build_context_mock.dart';

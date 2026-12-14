@@ -78,7 +78,9 @@ class Curl {
             file.contentType.isEmpty || file.contentType == 'null'
             ? ''
             : ';type=${file.contentType}';
-        parts.add("-F ${_shellQuote('file=@${file.fileName ?? 'file'}$type')}");
+        final field = file.fieldName ?? 'file';
+        final name = file.fileName ?? 'file';
+        parts.add("-F ${_shellQuote('$field=@$name$type')}");
       }
     } else {
       final dynamic body = request?.body;
