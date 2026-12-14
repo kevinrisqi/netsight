@@ -184,6 +184,7 @@ class _NetSightCallsListPageState extends State<CallsListPage>
             TimelineScreen(
               netsightCore: netsightCore,
               onListItemPressed: _onListItemPressed,
+              isActive: _selectedIndex == CallsListTabItem.timeline.index,
             ),
           ],
         ),
