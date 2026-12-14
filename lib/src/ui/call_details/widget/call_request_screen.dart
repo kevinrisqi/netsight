@@ -611,6 +611,7 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
               fieldId: 'request-body',
               scope: search,
               isFormatting: _simpleFormatting,
+              isJson: bodyKind == NetSightSimpleBodyKind.json,
             );
           } else {
             // Non-JSON text body: fall back to the existing body rendering.

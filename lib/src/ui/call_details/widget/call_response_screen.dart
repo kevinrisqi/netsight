@@ -366,6 +366,7 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
               fieldId: 'response-body',
               scope: scope,
               isFormatting: _simpleFormatting,
+              isJson: bodyKind == NetSightSimpleBodyKind.json,
             );
           }
 

@@ -1,5 +1,10 @@
 ## Unreleased
 
+- Simple view JSON bodies are now syntax-highlighted like the Racoon
+  formatter: purple bold keys, green strings, blue numbers, orange bold
+  booleans/null, and grey punctuation, rendered as selectable monospace
+  text.
+
 ## 1.3.2
 
 - Request and response JSON bodies are now always pretty-printed with a
