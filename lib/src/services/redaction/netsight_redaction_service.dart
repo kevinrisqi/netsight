@@ -6,6 +6,7 @@ import 'package:netsight/src/model/netsight_form_data_field.dart';
 import 'package:netsight/src/model/netsight_http_call.dart';
 import 'package:netsight/src/model/netsight_http_request.dart';
 import 'package:netsight/src/model/netsight_http_response.dart';
+import 'package:netsight/src/model/netsight_log.dart';
 
 /// Service responsible for redacting sensitive information from HTTP calls at capture time.
 class NetSightRedactionService {
@@ -135,6 +136,72 @@ class NetSightRedactionService {
       response.body = _redactBody(response.body);
     }
   }
+
+  /// Scrubs free text such as error messages, which may embed full URLs
+  /// (e.g. `HttpException ... uri = https://host/path?token=secret`) or header
+  /// dumps. Values of redacted query parameters and redacted headers are
+  /// replaced with the replacement text.
+  String redactText(String text) {
+    if (!isEnabled || text.isEmpty) {
+      return text;
+    }
+    var result = text;
+
+    if (_bodyKeysLower.isNotEmpty) {
+      result = result.replaceAllMapped(_queryPairPattern, (match) {
+        final key = match.group(2)!;
+        String decodedKey;
+        try {
+          decodedKey = Uri.decodeQueryComponent(key);
+        } catch (_) {
+          decodedKey = key;
+        }
+        if (_bodyKeysLower.contains(decodedKey.toLowerCase())) {
+          return '${match.group(1)}$key=${Uri.encodeQueryComponent(_replacement)}';
+        }
+        return match.group(0)!;
+      });
+    }
+
+    for (final header in _headersLower) {
+      final pattern = RegExp(
+        '(\\b${RegExp.escape(header)}["\']?\\s*[:=]\\s*["\']?)([^\\r\\n,;}"\']*)',
+        caseSensitive: false,
+      );
+      result = result.replaceAllMapped(
+        pattern,
+        (match) => '${match.group(1)}$_replacement',
+      );
+    }
+    return result;
+  }
+
+  /// Returns [log] with message and error text scrubbed by [redactText]. The
+  /// same instance is returned when nothing had to change.
+  NetSightLog redactLog(NetSightLog log) {
+    if (!isEnabled) {
+      return log;
+    }
+    final message = redactText(log.message);
+    final rawError = log.error;
+    final error = rawError == null ? null : redactText(rawError.toString());
+    final errorChanged = rawError != null && error != rawError.toString();
+    if (message == log.message && !errorChanged) {
+      return log;
+    }
+    return NetSightLog(
+      message: message,
+      level: log.level,
+      timestamp: log.timestamp,
+      tag: log.tag,
+      error: errorChanged ? error : rawError,
+      stackTrace: log.stackTrace,
+    );
+  }
+
+  static final RegExp _queryPairPattern = RegExp(
+    '([?&])([^=&\\s\'"#<>]+)=([^&\\s\'"#<>]*)',
+  );
 
   /// Redacts sensitive query parameters inside a URI string.
   String _redactUriString(String uriStr) {
