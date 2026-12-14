@@ -1,6 +1,7 @@
 import 'package:netsight/src/model/translation.dart';
 import 'package:netsight/src/ui/call_details/widget/call_fields_search.dart';
 import 'package:netsight/src/ui/common/context_ext.dart';
+import 'package:netsight/src/ui/common/netsight_json_highlight.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Number of lines rendered inside one [SelectableText] chunk.
@@ -25,6 +26,7 @@ class CallSimpleBody extends StatelessWidget {
     required this.fieldId,
     this.scope,
     this.isFormatting = false,
+    this.isJson = false,
     super.key,
   });
 
@@ -39,6 +41,9 @@ class CallSimpleBody extends StatelessWidget {
 
   /// True while a large body is being formatted off the UI thread.
   final bool isFormatting;
+
+  /// True when [text] is JSON and should be syntax-highlighted.
+  final bool isJson;
 
   @override
   Widget build(BuildContext context) {
@@ -75,7 +80,11 @@ class CallSimpleBody extends StatelessWidget {
       return SliverToBoxAdapter(
         child: Opacity(
           opacity: activeScope.hasMatch(fieldId) ? 1.0 : 0.35,
-          child: activeScope.highlight(text, fieldId: fieldId, style: textStyle),
+          child: activeScope.highlight(
+            text,
+            fieldId: fieldId,
+            style: textStyle,
+          ),
         ),
       );
     }
@@ -83,8 +92,13 @@ class CallSimpleBody extends StatelessWidget {
     final chunks = _chunkText(text, kSimpleBodyChunkLines);
     return SliverList.builder(
       itemCount: chunks.length,
-      itemBuilder: (context, index) =>
-          SelectableText(chunks[index], style: textStyle),
+      itemBuilder: (context, index) {
+        final chunk = chunks[index];
+        if (isJson) {
+          return NetSightJsonHighlight(text: chunk, style: textStyle);
+        }
+        return SelectableText(chunk, style: textStyle);
+      },
     );
   }
 

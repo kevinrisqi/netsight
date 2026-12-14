@@ -70,18 +70,52 @@ void main() {
 
     expect(find.text('Simple'), findsOneWidget);
     expect(find.text('Detail'), findsOneWidget);
-    expect(
-      find.textContaining('"email": "qa@garapin.id"'),
-      findsOneWidget,
-    );
+    expect(find.textContaining('"email": "qa@garapin.id"'), findsOneWidget);
     expect(find.textContaining('"remember": true'), findsOneWidget);
     // Detail-only section headers are not shown in Simple.
     expect(find.text('Headers:'), findsNothing);
   });
 
+  testWidgets('Simple JSON body is syntax-highlighted in Racoon colors', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      TestHelper.wrapWithMaterialApp(
+        CallRequestScreen(call: _jsonCall(), visibility: _visibility()),
+      ),
+    );
+    await tester.pump();
+
+    final bodyFinder = find.textContaining('"email": "qa@garapin.id"');
+    expect(bodyFinder, findsOneWidget);
+
+    // SelectableText.rich renders through a read-only EditableText; the
+    // colored spans are held by its controller's TextSpan.
+    final editable = tester.widget<EditableText>(bodyFinder);
+    final span = editable.controller.buildTextSpan(
+      context: tester.element(bodyFinder),
+      withComposing: false,
+    );
+
+    final colors = <Color?>{};
+    void walk(InlineSpan span) {
+      if (span is TextSpan) {
+        colors.add(span.style?.color);
+        span.children?.forEach(walk);
+      }
+    }
+
+    walk(span);
+
+    // Racoon palette: purple bold keys, green string values, orange bools.
+    expect(colors, contains(Colors.purple[700]));
+    expect(colors, contains(Colors.green[700]));
+    expect(colors, contains(Colors.orange[700]));
+  });
+
   testWidgets('response Simple is the default and shows pretty JSON', (
     tester,
-  )async {
+  ) async {
     await tester.pumpWidget(
       TestHelper.wrapWithMaterialApp(
         CallResponseScreen(call: _jsonCall(), visibility: _visibility()),
@@ -108,10 +142,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('copy-simple-request')));
     await tester.pump();
 
-    expect(
-      clipboardText,
-      NetSightCopyUtils.simpleRequestText(call),
-    );
+    expect(clipboardText, NetSightCopyUtils.simpleRequestText(call));
     expect(
       clipboardText,
       '{\n  "email": "qa@garapin.id",\n'
