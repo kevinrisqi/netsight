@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:netsight/src/model/translation.dart';
 import 'package:netsight/src/utils/netsight_json_prettier.dart';
 import 'package:netsight/src/utils/netsight_parser.dart';
@@ -84,6 +86,32 @@ void main() {
           headers: {'content-type': "application/json"},
         ),
         "application/json",
+      );
+    });
+
+    test("should find content type case-insensitively and unwrap [value]", () {
+      expect(
+        NetSightParser.getContentType(
+          context: context,
+          headers: {'CONTENT-TYPE': "text/xml"},
+        ),
+        "text/xml",
+      );
+      expect(
+        NetSightParser.getContentType(
+          context: context,
+          headers: {'content-type': "[application/json]"},
+        ),
+        "application/json",
+      );
+    });
+
+    test("should not treat binary bodies as JSON", () {
+      expect(NetSightParser.tryDecodeJson(Uint8List.fromList([1, 2])), isNull);
+      expect(NetSightParser.isJsonBody(<int>[1, 2, 3]), isFalse);
+      expect(
+        NetSightParser.formatBody(context: context, body: Uint8List(5)),
+        '<binary data, 5 bytes>',
       );
     });
 
