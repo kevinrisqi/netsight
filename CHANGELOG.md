@@ -1,4 +1,4 @@
-## Unreleased
+## 1.3.3
 
 - Simple view JSON bodies are now syntax-highlighted like the Racoon
   formatter: purple bold keys, green strings, blue numbers, orange bold
