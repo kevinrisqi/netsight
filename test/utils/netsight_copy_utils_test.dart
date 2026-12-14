@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:netsight/netsight.dart';
 import 'package:netsight/src/utils/netsight_copy_utils.dart';
@@ -75,7 +77,7 @@ void main() {
       expect(NetSightCopyUtils.wholeCall(call), contains('POST https://'));
       expect(
         NetSightCopyUtils.curl(call),
-        contains("-H \"Authorization: Bearer secret\""),
+        contains("-H 'Authorization: Bearer secret'"),
       );
     });
 
@@ -136,7 +138,7 @@ void main() {
       expect(NetSightCopyUtils.wholeCall(call, visibility: visibility), 'POST');
 
       final curl = NetSightCopyUtils.curl(call, visibility: visibility);
-      expect(curl, contains('curl -X POST'));
+      expect(curl, contains("curl -X 'POST'"));
       expect(curl, isNot(contains('example.com')));
       expect(curl, isNot(contains('secret')));
       expect(curl, isNot(contains('token=abc')));
@@ -302,6 +304,72 @@ void main() {
         NetSightCopyUtils.simpleBodyKindForText(pretty),
         NetSightSimpleBodyKind.json,
       );
+    });
+
+    group('form data and binary bodies', () {
+      NetSightHttpCall formCall(dynamic body) {
+        return NetSightHttpCall(9)
+          ..method = 'POST'
+          ..request = (NetSightHttpRequest()
+            ..body = body
+            ..queryParameters = {'q': '1'}
+            ..formDataFields = [NetSightFormDataField('name', 'John')]
+            ..formDataFiles = [NetSightFormDataFile(null, 'image/png', 4)]);
+      }
+
+      test('form data wins over an empty or placeholder body', () {
+        for (final body in ['', 'Form data']) {
+          final call = formCall(body);
+          call.request!.queryParameters = {};
+          const expected = 'name: John\n(unnamed): image/png / 4 B';
+
+          expect(NetSightCopyUtils.simpleRequestText(call), expected);
+          expect(NetSightCopyUtils.simpleRequestRawText(call), expected);
+          expect(NetSightCopyUtils.requestBody(call), isEmpty);
+          expect(
+            NetSightCopyUtils.simpleRequestBodyKind(call),
+            NetSightSimpleBodyKind.text,
+          );
+        }
+      });
+
+      test('a real body still wins over form data', () {
+        expect(
+          NetSightCopyUtils.simpleRequestText(formCall('{"a":1}')),
+          '{\n  "a": 1\n}',
+        );
+      });
+
+      test('prints (unnamed) instead of null for nameless files', () {
+        expect(
+          NetSightCopyUtils.requestFormData(formCall('')),
+          isNot(contains('null')),
+        );
+      });
+
+      test('binary bodies show a placeholder in every text surface', () {
+        final bytes = Uint8List.fromList(List<int>.filled(1000, 7));
+        final call = NetSightHttpCall(1)
+          ..request = (NetSightHttpRequest()..body = bytes)
+          ..response = (NetSightHttpResponse()..body = bytes);
+
+        for (final text in [
+          NetSightCopyUtils.requestBody(call),
+          NetSightCopyUtils.responseBody(call),
+          NetSightCopyUtils.simpleRequestText(call),
+          NetSightCopyUtils.simpleRequestRawText(call),
+          NetSightCopyUtils.simpleResponseText(call),
+          NetSightCopyUtils.simpleResponseRawText(call),
+        ]) {
+          expect(text, '<binary data, 1000 bytes>');
+        }
+        expect(
+          NetSightCopyUtils.simpleBodyKindForText(
+            NetSightCopyUtils.simpleResponseText(call),
+          ),
+          NetSightSimpleBodyKind.text,
+        );
+      });
     });
   });
 }

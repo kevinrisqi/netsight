@@ -40,5 +40,13 @@ void main() {
       expect(tagService.consumeTag(), 'test-flow-2');
       expect(tagService.consumeTag(), isNull);
     });
+
+    test('should ignore a non-positive maxCalls', () {
+      tagService.tag(tag: 'test-flow', maxCalls: 0);
+      expect(tagService.consumeTag(), isNull);
+
+      tagService.tag(tag: 'test-flow', maxCalls: -1);
+      expect(tagService.consumeTag(), isNull);
+    });
   });
 }

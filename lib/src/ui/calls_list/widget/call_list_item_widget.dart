@@ -21,6 +21,7 @@ class CallListItemWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final Color requestColor = _getEndpointTextColor(context);
     final Color statusColor = _getStatusTextColor(context);
+    final Brightness brightness = NetSightAppTheme.resolveBrightness(context);
 
     return InkWell(
       onTap: () => itemClickAction.call(call),
@@ -47,28 +48,37 @@ class CallListItemWidget extends StatelessWidget {
                             if (call.isReplay)
                               Text(
                                 context.i18n(TranslationKey.replay),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: NetSightAppTheme.orange,
+                                  color: NetSightAppTheme.textOn(
+                                    brightness,
+                                    NetSightAppTheme.orange,
+                                  ),
                                 ),
                               ),
                             if (call.isDuplicate)
                               Text(
                                 context.i18n(TranslationKey.duplicate),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: NetSightAppTheme.yellow,
+                                  color: NetSightAppTheme.textOn(
+                                    brightness,
+                                    NetSightAppTheme.yellow,
+                                  ),
                                 ),
                               ),
                             if (call.tag != null)
                               Text(
                                 '${context.i18n(TranslationKey.tag)}${call.tag!}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
-                                  color: NetSightAppTheme.blue,
+                                  color: NetSightAppTheme.textOn(
+                                    brightness,
+                                    NetSightAppTheme.blue,
+                                  ),
                                 ),
                               ),
                           ],
@@ -98,7 +108,10 @@ class CallListItemWidget extends StatelessWidget {
         int status when status < 200 =>
           Theme.of(context).textTheme.bodyLarge?.color ?? NetSightAppTheme.grey,
         int status when status >= 200 && status < 300 => NetSightAppTheme.green,
-        int status when status >= 300 && status < 400 => NetSightAppTheme.orange,
+        int status when status >= 300 && status < 400 => NetSightAppTheme.textOn(
+          NetSightAppTheme.resolveBrightness(context),
+          NetSightAppTheme.orange,
+        ),
         int status when status >= 400 && status < 600 => NetSightAppTheme.red,
         _ => Theme.of(context).textTheme.bodyLarge!.color ?? NetSightAppTheme.grey,
       };
@@ -195,7 +208,7 @@ class _ResponseStatus extends StatelessWidget {
           ],
           if (call.response != null)
             Text(
-              _getStatus(call.response!),
+              _getStatus(context, call.response!),
               style: TextStyle(fontSize: 16, color: color),
             ),
         ],
@@ -204,11 +217,12 @@ class _ResponseStatus extends StatelessWidget {
   }
 
   /// Get status based on [response].
-  String _getStatus(NetSightHttpResponse response) => switch (response.status) {
-    -1 => 'ERR',
-    0 => '???',
-    _ => '${response.status}',
-  };
+  String _getStatus(BuildContext context, NetSightHttpResponse response) =>
+      switch (response.status) {
+        -1 => context.i18n(TranslationKey.callStatusError),
+        0 => '???',
+        _ => '${response.status}',
+      };
 }
 
 /// Widget which renders connection stats based on [call].
@@ -226,7 +240,7 @@ class _ConnectionStats extends StatelessWidget {
           child: Text(
             call.request?.time != null
                 ? _formatTime(call.request!.time)
-                : 'n/a',
+                : context.i18n(TranslationKey.notAvailable),
             style: const TextStyle(fontSize: 12),
           ),
         ),

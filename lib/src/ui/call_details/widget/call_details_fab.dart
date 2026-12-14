@@ -1,6 +1,8 @@
 import 'package:netsight/src/core/netsight_core.dart';
 import 'package:netsight/src/export/export_service.dart';
 import 'package:netsight/src/model/netsight_http_call.dart';
+import 'package:netsight/src/model/translation.dart';
+import 'package:netsight/src/ui/common/context_ext.dart';
 import 'package:netsight/src/ui/common/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,9 +19,11 @@ class CallDetailsFab extends StatefulWidget {
 class _NetSightCallDetailsFabState extends State<CallDetailsFab> {
   bool _isExpanded = false;
 
-  static final GlobalKey _shareButtonKey = GlobalKey();
-  static final GlobalKey _shareCurlButtonKey = GlobalKey();
-  static final GlobalKey _replayButtonKey = GlobalKey();
+  // Per-instance keys: static keys would be shared by every FAB instance
+  // (e.g. two details pages on the stack) and trigger duplicate-key errors.
+  final GlobalKey _shareButtonKey = GlobalKey();
+  final GlobalKey _shareCurlButtonKey = GlobalKey();
+  final GlobalKey _replayButtonKey = GlobalKey();
 
   @override
   Widget build(BuildContext context) {
@@ -36,6 +40,8 @@ class _NetSightCallDetailsFabState extends State<CallDetailsFab> {
         if (_isExpanded) ...[
           FloatingActionButton(
             key: _replayButtonKey,
+            heroTag: null,
+            tooltip: context.i18n(TranslationKey.fabReplay),
             mini: true,
             backgroundColor: NetSightAppTheme.lightRed,
             onPressed: () => _replayCall(),
@@ -44,6 +50,8 @@ class _NetSightCallDetailsFabState extends State<CallDetailsFab> {
           const SizedBox(height: 8),
           FloatingActionButton(
             key: _shareCurlButtonKey,
+            heroTag: null,
+            tooltip: context.i18n(TranslationKey.fabShareCurl),
             mini: true,
             backgroundColor: NetSightAppTheme.lightRed,
             onPressed: () => _shareCurlCall(),
@@ -52,6 +60,8 @@ class _NetSightCallDetailsFabState extends State<CallDetailsFab> {
           const SizedBox(height: 8),
           FloatingActionButton(
             key: _shareButtonKey,
+            heroTag: null,
+            tooltip: context.i18n(TranslationKey.fabShare),
             mini: true,
             backgroundColor: NetSightAppTheme.lightRed,
             onPressed: () => _shareCall(),
@@ -60,6 +70,10 @@ class _NetSightCallDetailsFabState extends State<CallDetailsFab> {
           const SizedBox(height: 8),
         ],
         FloatingActionButton(
+          heroTag: null,
+          tooltip: context.i18n(
+            _isExpanded ? TranslationKey.fabClose : TranslationKey.fabMenu,
+          ),
           backgroundColor: NetSightAppTheme.lightRed,
           onPressed: () => setState(() => _isExpanded = !_isExpanded),
           child: Icon(
@@ -80,9 +94,10 @@ class _NetSightCallDetailsFabState extends State<CallDetailsFab> {
     await ExportService.shareCall(
       context: context,
       call: widget.call,
+      visibility: widget.core.visibility.effective,
       sharePositionOrigin: sharePositionOrigin,
     );
-    setState(() => _isExpanded = false);
+    _collapse();
   }
 
   Future<void> _shareCurlCall() async {
@@ -94,13 +109,22 @@ class _NetSightCallDetailsFabState extends State<CallDetailsFab> {
     await ExportService.shareCurlCommand(
       context: context,
       call: widget.call,
+      visibility: widget.core.visibility.effective,
       sharePositionOrigin: sharePositionOrigin,
     );
-    setState(() => _isExpanded = false);
+    _collapse();
+  }
+
+  /// Collapses the menu once an async action finishes, unless the page was
+  /// popped in the meantime.
+  void _collapse() {
+    if (mounted) {
+      setState(() => _isExpanded = false);
+    }
   }
 
   Future<void> _replayCall() async {
     await widget.core.replayCall(originalCall: widget.call, context: context);
-    setState(() => _isExpanded = false);
+    _collapse();
   }
 }

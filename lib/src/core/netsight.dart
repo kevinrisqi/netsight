@@ -3,7 +3,10 @@ import 'package:netsight/src/core/netsight_adapter.dart';
 import 'package:netsight/src/core/netsight_core.dart';
 import 'package:netsight/src/model/netsight_configuration.dart';
 import 'package:netsight/src/model/netsight_http_call.dart';
+import 'package:netsight/src/model/netsight_http_request.dart';
+import 'package:netsight/src/model/netsight_http_response.dart';
 import 'package:netsight/src/model/netsight_log.dart';
+import 'package:netsight/src/utils/utils.dart';
 
 class NetSight {
   /// NetSight core instance
@@ -43,8 +46,15 @@ class NetSight {
 
   /// Handle generic http call. Can be used to any http client.
   void addHttpCall(NetSightHttpCall netsightHttpCall) {
-    assert(netsightHttpCall.request != null, "Http call request can't be null");
-    assert(netsightHttpCall.response != null, "Http call response can't be null");
+    if (netsightHttpCall.request == null || netsightHttpCall.response == null) {
+      NetSightUtils.log(
+        'NetSight: http call ${netsightHttpCall.id} has no request or '
+        'response, using empty defaults',
+      );
+      netsightHttpCall
+        ..request ??= NetSightHttpRequest()
+        ..response ??= NetSightHttpResponse();
+    }
 
     _netsightCore.addCall(netsightHttpCall);
   }

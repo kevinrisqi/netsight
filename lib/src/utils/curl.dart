@@ -1,90 +1,134 @@
-import 'dart:convert';
-
+import 'package:netsight/src/model/netsight_form_data_field.dart';
+import 'package:netsight/src/model/netsight_form_data_file.dart';
 import 'package:netsight/src/model/netsight_http_call.dart';
+import 'package:netsight/src/model/netsight_visibility_config.dart';
+import 'package:netsight/src/utils/netsight_body_text.dart';
+import 'package:netsight/src/utils/netsight_call_scrubber.dart';
+import 'package:netsight/src/utils/netsight_headers.dart';
 
 class Curl {
-  /// Builds Curl command based on [call] instance.
-  static String getCurlCommand(NetSightHttpCall call) {
-    bool compressed = false;
-    final StringBuffer curlCmd = StringBuffer('curl');
+  static final RegExp _compressibleEncoding = RegExp(
+    r'\b(gzip|deflate|br)\b',
+    caseSensitive: false,
+  );
 
-    curlCmd.write(' -X ${call.method}');
+  /// Builds a shell-safe cURL command based on [call].
+  ///
+  /// Every user-controlled token (method, headers, URL, body) is wrapped in
+  /// single quotes. Sections hidden by [visibility] are left out.
+  static String getCurlCommand(
+    NetSightHttpCall call, {
+    NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
+  }) {
+    final request = NetSightCallScrubber.scrubRequest(call.request, visibility);
+    final Map<String, String> headers = request?.headers ?? const {};
 
-    for (final MapEntry<String, String> header
-        in call.request?.headers.entries ?? []) {
-      if (header.key.toLowerCase() == 'accept-encoding' &&
-          header.value.toString().toLowerCase() == 'gzip') {
-        compressed = true;
+    final String method = call.method.trim().isEmpty
+        ? 'GET'
+        : call.method.trim();
+    final List<String> parts = ['curl'];
+    parts.add(
+      method.toUpperCase() == 'HEAD' ? '-I' : '-X ${_shellQuote(method)}',
+    );
+
+    final String? acceptEncoding = NetSightHeaders.value(
+      headers,
+      'accept-encoding',
+    );
+    final bool compressed =
+        acceptEncoding != null &&
+        _compressibleEncoding.hasMatch(acceptEncoding);
+    // The form lists win over an empty / placeholder body; a real body wins.
+    final bool hasForm =
+        NetSightBodyText.hasFormData(request) &&
+        NetSightBodyText.wireText(request?.body).isEmpty;
+
+    for (final MapEntry<String, String> header in headers.entries) {
+      final String name = header.key.toLowerCase();
+      if (name == 'content-length') {
+        // curl computes it; a stale value breaks the request.
+        continue;
       }
-
-      curlCmd.write(' -H "${header.key}: ${header.value}"');
+      if (name == 'accept-encoding' && compressed) {
+        continue;
+      }
+      if (name == 'content-type' &&
+          hasForm &&
+          header.value.toLowerCase().startsWith('multipart/')) {
+        // curl sets its own multipart boundary.
+        continue;
+      }
+      parts.add('-H ${_shellQuote('${header.key}: ${header.value}')}');
     }
 
-    final String requestBody = _bodyText(call.request?.body);
-    if (requestBody.isNotEmpty) {
-      // Keep to a single line with ANSI-C quoting (`$'...'`): backslashes and
-      // single quotes are escaped so the payload reaches the server verbatim,
-      // and line breaks become `\n`.
-      final String escaped = requestBody
-          .replaceAll(r'\', r'\\')
-          .replaceAll("'", r"\'")
-          .replaceAll('\n', r'\n');
-      curlCmd.write(" --data \$'$escaped'");
-    }
-
-    final Map<String, dynamic>? queryParamMap = call.request?.queryParameters;
-    int paramCount = queryParamMap?.keys.length ?? 0;
-    final StringBuffer queryParams = StringBuffer();
-
-    if (paramCount > 0) {
-      queryParams.write('?');
-      for (final MapEntry<String, dynamic> queryParam
-          in queryParamMap?.entries ?? []) {
-        queryParams.write('${queryParam.key}=${queryParam.value}');
-        paramCount--;
-        if (paramCount > 0) {
-          queryParams.write('&');
+    String note = '';
+    if (hasForm) {
+      for (final NetSightFormDataField field
+          in request?.formDataFields ?? const <NetSightFormDataField>[]) {
+        final String assignment = '${field.name}=${field.value}';
+        // `@` / `<` make -F read a local file; --form-string never does.
+        final bool literal =
+            field.value.startsWith('@') || field.value.startsWith('<');
+        final String flag = literal ? '--form-string' : '-F';
+        parts.add('$flag ${_shellQuote(assignment)}');
+      }
+      for (final NetSightFormDataFile file
+          in request?.formDataFiles ?? const <NetSightFormDataFile>[]) {
+        final String type =
+            file.contentType.isEmpty || file.contentType == 'null'
+            ? ''
+            : ';type=${file.contentType}';
+        final field = file.fieldName ?? 'file';
+        final name = file.fileName ?? 'file';
+        parts.add("-F ${_shellQuote('$field=@$name$type')}");
+      }
+    } else {
+      final dynamic body = request?.body;
+      if (NetSightBodyText.isBinary(body)) {
+        final int length = NetSightBodyText.binaryLength(body);
+        note = ' # binary body ($length bytes) omitted';
+      } else if (body is Map || body is List) {
+        final String? contentType = NetSightHeaders.value(
+          headers,
+          'content-type',
+        );
+        final bool urlEncoded =
+            body is Map &&
+            (contentType?.toLowerCase().contains(
+                  'application/x-www-form-urlencoded',
+                ) ??
+                false);
+        if (!urlEncoded &&
+            contentType == null &&
+            !visibility.hideRequestHeaders) {
+          parts.add("-H ${_shellQuote('Content-Type: application/json')}");
+        }
+        final String data = urlEncoded
+            ? NetSightBodyText.encodeQuery(body)
+            : NetSightBodyText.wireText(body);
+        parts.add('--data-raw ${_shellQuote(data)}');
+      } else {
+        final String text = NetSightBodyText.wireText(body);
+        if (text.isNotEmpty) {
+          parts.add('--data-raw ${_shellQuote(text)}');
         }
       }
     }
 
-    if (call.server.isNotEmpty) {
-      // If server already has http(s) don't add it again
-      if (call.server.contains('http://') || call.server.contains('https://')) {
-        // ignore: join_return_with_assignment
-        curlCmd.write(
-          "${compressed ? " --compressed " : " "}"
-          "${"'${call.server}${call.endpoint}$queryParams'"}",
-        );
-      } else {
-        // ignore: join_return_with_assignment
-        curlCmd.write(
-          "${compressed ? " --compressed " : " "}"
-          "${"'${call.secure ? 'https://' : 'http://'}${call.server}${call.endpoint}$queryParams'"}",
-        );
-      }
+    if (compressed) {
+      parts.add('--compressed');
     }
 
-    return curlCmd.toString();
+    final String url = NetSightCallScrubber.url(call, visibility);
+    if (url.isNotEmpty) {
+      parts.add(_shellQuote(url));
+    }
+
+    return parts.join(' ') + note;
   }
 
-  /// Request body as sent on the wire. Already-decoded JSON (`Map`/`List`,
-  /// as Dio stores it) is re-encoded as JSON; `toString()` would produce
-  /// Dart map syntax (`{key: value}`) that no server accepts.
-  static String _bodyText(dynamic body) {
-    if (body == null) {
-      return '';
-    }
-    if (body is String) {
-      return body;
-    }
-    if (body is Map || body is List) {
-      try {
-        return jsonEncode(body, toEncodable: (Object? o) => o.toString());
-      } catch (_) {
-        return body.toString();
-      }
-    }
-    return body.toString();
-  }
+  /// Wraps [value] in single quotes, escaping embedded single quotes. Inside
+  /// single quotes the shell interprets nothing, newlines included.
+  static String _shellQuote(String value) =>
+      "'${value.replaceAll("'", r"'\''")}'";
 }

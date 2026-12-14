@@ -2,13 +2,13 @@ import 'dart:convert';
 
 import 'package:netsight/src/model/translation.dart';
 import 'package:netsight/src/ui/common/context_ext.dart';
+import 'package:netsight/src/utils/netsight_body_text.dart';
+import 'package:netsight/src/utils/netsight_headers.dart';
 import 'package:netsight/src/utils/netsight_json_prettier.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Body parser utility used to parsing body data.
 class NetSightParser {
-  static const String _jsonContentTypeSmall = 'content-type';
-  static const String _jsonContentTypeBig = 'Content-Type';
   static const String _stream = 'Stream';
 
   /// Pretty-prints [body] when it is JSON, sniffed by content so a missing
@@ -30,6 +30,9 @@ class NetSightParser {
         if (body.isEmpty) return null;
         return json.decode(body);
       }
+      if (NetSightBodyText.isBinary(body)) {
+        return null;
+      }
       if (body is Map || body is List) {
         return body;
       }
@@ -48,36 +51,43 @@ class NetSightParser {
     required BuildContext context,
     required dynamic body,
     String? contentType,
+  }) => formatBodyWith(
+    body: body,
+    emptyText: context.i18n(TranslationKey.callRequestBodyEmpty),
+    failedText: context.i18n(TranslationKey.parserFailed),
+  );
+
+  /// Context-free variant of [formatBody] with already-translated texts, so
+  /// it can run in a background isolate.
+  static String formatBodyWith({
+    required dynamic body,
+    required String emptyText,
+    required String failedText,
   }) {
     try {
       if (body == null) {
-        return context.i18n(TranslationKey.callRequestBodyEmpty);
+        return emptyText;
       }
       if (body is Stream) {
         return _stream;
       }
       final formatted = prettyBody(body);
-      return formatted.isEmpty
-          ? context.i18n(TranslationKey.callRequestBodyEmpty)
-          : formatted;
+      return formatted.isEmpty ? emptyText : formatted;
     } catch (_) {
-      return context.i18n(TranslationKey.parserFailed) + body.toString();
+      return failedText + body.toString();
     }
   }
 
-  /// Get content type from [headers]. It looks for json and if it can't find
-  /// it, it will return unknown content type.
+  /// Get content type from [headers] (case-insensitive lookup; a legacy
+  /// `"[value]"` bracketed value is unwrapped). If it can't find it, it will
+  /// return unknown content type.
   static String? getContentType({
     required BuildContext context,
     Map<String, String>? headers,
   }) {
-    if (headers != null) {
-      if (headers.containsKey(_jsonContentTypeSmall)) {
-        return headers[_jsonContentTypeSmall];
-      }
-      if (headers.containsKey(_jsonContentTypeBig)) {
-        return headers[_jsonContentTypeBig];
-      }
+    final found = NetSightHeaders.value(headers, 'content-type');
+    if (found != null) {
+      return found;
     }
     return context.i18n(TranslationKey.unknown);
   }

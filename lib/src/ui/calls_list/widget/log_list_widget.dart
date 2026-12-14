@@ -333,6 +333,9 @@ class _NetSightLogEntryWidget extends StatelessWidget {
           style: const TextStyle(
             fontWeight: FontWeight.bold,
             backgroundColor: Color(0xFFFFEB3B),
+            // Explicit dark text: the inherited log colour can be white in
+            // dark mode, which is unreadable on the yellow highlight.
+            color: Colors.black87,
           ),
         ),
       );
@@ -372,7 +375,7 @@ class _NetSightLogEntryWidget extends StatelessWidget {
     await Clipboard.setData(ClipboardData(text: text));
 
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(content: Text(context.i18n(TranslationKey.logsCopied))),
       );
     }

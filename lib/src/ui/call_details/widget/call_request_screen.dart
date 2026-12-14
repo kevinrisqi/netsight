@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:netsight/src/core/netsight_visibility_controller.dart';
 import 'package:netsight/src/model/netsight_details_view.dart';
 import 'package:netsight/src/utils/conversion_utils.dart';
@@ -6,6 +7,7 @@ import 'package:netsight/src/ui/call_details/widget/call_fields_search.dart';
 import 'package:netsight/src/ui/call_details/widget/call_hidden_row.dart';
 import 'package:netsight/src/ui/call_details/widget/call_section_header.dart';
 import 'package:netsight/src/ui/call_details/widget/call_simple_body.dart';
+import 'package:netsight/src/ui/call_details/widget/simple_body_formatter.dart';
 import 'package:netsight/src/model/netsight_cookie.dart';
 import 'package:netsight/src/model/netsight_form_data_file.dart';
 import 'package:netsight/src/model/netsight_form_data_field.dart';
@@ -19,7 +21,6 @@ import 'package:netsight/src/utils/netsight_parser.dart';
 import 'package:netsight/src/ui/common/scroll_behavior.dart';
 import 'package:netsight/src/ui/common/json_viewer.dart';
 import 'package:netsight/src/ui/common/theme.dart';
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Screen which displays information about call request: content, transfer,
@@ -45,8 +46,12 @@ class CallRequestScreen extends StatefulWidget {
   State<CallRequestScreen> createState() => _CallRequestScreenState();
 }
 
-class _CallRequestScreenState extends State<CallRequestScreen> {
+class _CallRequestScreenState extends State<CallRequestScreen>
+    with AutomaticKeepAliveClientMixin {
   NetSightHttpCall get call => widget.call;
+
+  @override
+  bool get wantKeepAlive => true;
 
   ValueNotifier<NetSightDetailsView>? _ownDetailsView;
 
@@ -83,73 +88,72 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
 
   // Memoized Simple text. Recomputed only when the fingerprint below changes
   // (call, body/query/form content, or effective visibility) — never on
-  // search keystrokes or mode toggles. Large bodies are formatted once via
-  // compute; small bodies synchronously.
-  String? _simpleText;
-  NetSightSimpleBodyKind _simpleKind = NetSightSimpleBodyKind.none;
-  bool _simpleFormatting = false;
-  int _simpleGeneration = 0;
-  (int, NetSightVisibilityConfig)? _simpleFingerprint;
-
-  int get _requestContentHash => Object.hash(
-    call.request?.body,
-    Object.hashAll(call.request?.queryParameters.entries ?? const []),
-    Object.hashAll(call.request?.formDataFields ?? const []),
-    Object.hashAll(call.request?.formDataFiles ?? const []),
+  // search keystrokes, mode toggles or unrelated parent rebuilds. Large
+  // bodies are formatted once via compute (the body kind is classified in
+  // the same isolate); small bodies synchronously.
+  late final FormattedBodyMemo<String> _simpleMemo = FormattedBodyMemo(
+    onChanged: _onMemoChanged,
   );
 
-  (int, NetSightVisibilityConfig) _fingerprintFor(
-    NetSightVisibilityConfig effective,
-  ) => (_requestContentHash, effective);
+  // Memoized Detail body text (pretty-printed body only), same strategy.
+  late final FormattedBodyMemo<dynamic> _detailMemo = FormattedBodyMemo(
+    onChanged: _onMemoChanged,
+  );
+
+  void _onMemoChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  static const DeepCollectionEquality _deepEquality = DeepCollectionEquality();
+
+  /// Content-based hash of everything the Simple text is derived from.
+  ///
+  /// Query parameters and form entries are hashed by content: `MapEntry`
+  /// (and the form data holders) hash by identity, which would make the
+  /// memo miss on every build.
+  int get _requestContentHash {
+    final request = call.request;
+    return Object.hash(
+      request?.body,
+      _deepEquality.hash(request?.queryParameters),
+      Object.hashAll([
+        for (final field in request?.formDataFields ?? const [])
+          Object.hash(field.name, field.value),
+      ]),
+      Object.hashAll([
+        for (final file in request?.formDataFiles ?? const [])
+          Object.hash(file.fileName, file.contentType, file.length),
+      ]),
+    );
+  }
 
   void _resolveSimpleText(NetSightVisibilityConfig effective) {
-    final fingerprint = _fingerprintFor(effective);
-    if (_simpleText != null && _simpleFingerprint == fingerprint) {
-      return;
-    }
-    _simpleFingerprint = fingerprint;
-    final raw = NetSightCopyUtils.simpleRequestRawText(
-      call,
-      visibility: effective,
+    _simpleMemo.resolve(
+      fingerprint: (_requestContentHash, effective),
+      input: () =>
+          NetSightCopyUtils.simpleRequestRawText(call, visibility: effective),
+      format: formatSimpleBody,
+      needsAsync: simpleTextNeedsAsyncFormatting,
     );
-    final generation = ++_simpleGeneration;
-    if (!simpleTextNeedsAsyncFormatting(raw)) {
-      _simpleText = prettyPrintSimpleText(raw);
-      _simpleKind = NetSightCopyUtils.simpleBodyKindForText(_simpleText!);
-      _simpleFormatting = false;
-      return;
-    }
-    _simpleText = null;
-    _simpleKind = NetSightSimpleBodyKind.none;
-    _simpleFormatting = true;
-    compute(prettyPrintSimpleText, raw)
-        .then((formatted) {
-          if (!mounted || generation != _simpleGeneration) {
-            return;
-          }
-          setState(() {
-            _simpleText = formatted;
-            _simpleKind = NetSightCopyUtils.simpleBodyKindForText(formatted);
-            _simpleFormatting = false;
-          });
-        })
-        .catchError((Object _) {
-          if (!mounted || generation != _simpleGeneration) {
-            return;
-          }
-          setState(() {
-            _simpleText = raw;
-            _simpleKind = NetSightCopyUtils.simpleBodyKindForText(raw);
-            _simpleFormatting = false;
-          });
-        });
+  }
+
+  void _resolveDetailBody(bool hideBody) {
+    _detailMemo.resolve(
+      fingerprint: (call.request?.body.hashCode, hideBody),
+      input: () => hideBody ? '' : call.request?.body,
+      format: formatDetailBody,
+      needsAsync: bodyNeedsAsyncFormatting,
+    );
   }
 
   @override
   void dispose() {
     widget.detailsView?.removeListener(_onSharedViewChanged);
     _ownDetailsView?.dispose();
-    _simpleGeneration++;
+    _simpleMemo.dispose();
+    _detailMemo.dispose();
     super.dispose();
   }
 
@@ -166,6 +170,7 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final effective =
         widget.visibility?.effective ?? const NetSightVisibilityConfig();
 
@@ -199,9 +204,8 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
     );
     final isJson =
         contentType != null && contentType.toLowerCase().contains('json');
-    final bodyText = hideBody
-        ? ''
-        : NetSightCopyUtils.requestBody(call, visibility: effective);
+    _resolveDetailBody(hideBody);
+    final bodyText = hideBody ? '' : _detailMemo.text;
 
     final fields = <CallSearchField>[
       CallSearchField('request-started-label', startedLabel),
@@ -354,8 +358,12 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 4.0),
                 child: JsonViewer(call.request?.body),
               );
+            } else if (_detailMemo.isFormatting) {
+              bodyContent = const CallBodyFormattingIndicator();
             } else {
-              bodyContent = SelectableText(_getBodyContent(context: context));
+              bodyContent = SelectableText(
+                bodyDisplayText(context, call.request?.body, bodyText),
+              );
             }
             rows.add(
               Column(
@@ -565,13 +573,19 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
   ) {
     _resolveSimpleText(effective);
     final hideBody = _hidden(NetSightVisibilitySection.hideRequestBody);
-    final simpleText = _simpleText ?? '';
-    final bodyKind = _simpleKind;
+    final simpleText = _simpleMemo.text;
+    final bodyKind = _simpleMemo.kind;
+    final simpleFormatting = _simpleMemo.isFormatting;
     // Hidden body with nothing else to show (no query/form fallback) shows
     // the Hidden row and disables copy, mirroring the Detail view.
     final bool showHidden = hideBody && simpleText.isEmpty;
     final copyEnabled =
-        !showHidden && !_simpleFormatting && simpleText.isNotEmpty;
+        !showHidden && !simpleFormatting && simpleText.isNotEmpty;
+    final copyLabel = context.i18n(
+      bodyKind == NetSightSimpleBodyKind.json
+          ? TranslationKey.copyJson
+          : TranslationKey.copyBody,
+    );
     final summary = _requestSummary(effective);
 
     return Container(
@@ -594,7 +608,7 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
               ),
             );
           } else if (bodyKind == NetSightSimpleBodyKind.none &&
-              !_simpleFormatting) {
+              !simpleFormatting) {
             bodySliver = SliverToBoxAdapter(
               child: Text(
                 context.i18n(TranslationKey.detailsNoBody),
@@ -604,19 +618,16 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
                 ),
               ),
             );
-          } else if (bodyKind == NetSightSimpleBodyKind.json ||
-              _simpleFormatting) {
+          } else {
+            // JSON, plain text and form-data fallback text all render the
+            // memoized Simple text itself so search highlight and copy stay
+            // consistent with the response tab.
             bodySliver = CallSimpleBody(
               text: simpleText,
               fieldId: 'request-body',
               scope: search,
-              isFormatting: _simpleFormatting,
+              isFormatting: simpleFormatting,
               isJson: bodyKind == NetSightSimpleBodyKind.json,
-            );
-          } else {
-            // Non-JSON text body: fall back to the existing body rendering.
-            bodySliver = SliverToBoxAdapter(
-              child: SelectableText(_getBodyContent(context: context)),
             );
           }
 
@@ -639,12 +650,12 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
                             IconButton(
                               key: const ValueKey('copy-simple-request'),
                               icon: const Icon(Icons.copy),
-                              tooltip: context.i18n(TranslationKey.copyJson),
+                              tooltip: copyLabel,
                               onPressed: copyEnabled
                                   ? () => NetSightCopyHelper.copy(
                                       context,
                                       simpleText,
-                                      context.i18n(TranslationKey.copyJson),
+                                      copyLabel,
                                     )
                                   : null,
                             ),
@@ -683,20 +694,5 @@ class _CallRequestScreenState extends State<CallRequestScreen> {
       return method;
     }
     return '$method  $endpoint';
-  }
-
-  /// Returns body content formatted.
-  String _getBodyContent({required BuildContext context}) {
-    final dynamic body = call.request?.body;
-    return body != null
-        ? NetSightParser.formatBody(
-            context: context,
-            body: body,
-            contentType: NetSightParser.getContentType(
-              context: context,
-              headers: call.request?.headers,
-            ),
-          )
-        : context.i18n(TranslationKey.callRequestBodyEmpty);
   }
 }

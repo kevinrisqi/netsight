@@ -12,6 +12,46 @@ class NetSightAppTheme {
   static const Color yellow = Color(0xfffeca57);
   static const Color blue = Color(0xff54a0ff);
 
+  /// Returns [color] adjusted for legibility as text on a surface of the
+  /// given [brightness].
+  ///
+  /// The brand accent colors are tuned for dark surfaces. On light surfaces
+  /// the pale ones (yellow, orange, blue) become close to invisible as text,
+  /// so each maps to a darker shade of the same hue; any other color is
+  /// returned unchanged.
+  static Color textOn(Brightness brightness, Color color) {
+    if (brightness == Brightness.dark) {
+      return color;
+    }
+    return switch (color) {
+      yellow => const Color(0xff8a6d00),
+      orange => const Color(0xffb35900),
+      blue => const Color(0xff1565c0),
+      _ => color,
+    };
+  }
+
+  /// Colors for values, names and links drawn by the JSON/XML tree viewers,
+  /// legible on both light and dark surfaces.
+  static NetSightViewerColors viewerColors(Brightness brightness) =>
+      brightness == Brightness.dark
+      ? NetSightViewerColors(
+          string: Colors.green[300]!,
+          number: Colors.orange[300]!,
+          boolean: Colors.blue[300]!,
+          muted: Colors.grey[400]!,
+          name: Colors.purple[200]!,
+          link: Colors.blue[300]!,
+        )
+      : NetSightViewerColors(
+          string: Colors.green[800]!,
+          number: const Color(0xffb34700),
+          boolean: Colors.blue[800]!,
+          muted: Colors.grey[700]!,
+          name: Colors.purple[700]!,
+          link: Colors.blue[800]!,
+        );
+
   /// Returns general theme data for the given [brightness].
   ///
   /// NetSight keeps its own look exactly as before; only the light/dark
@@ -120,4 +160,24 @@ class NetSightAppTheme {
         DiagnosticLevel.error => Theme.of(context).colorScheme.error,
         DiagnosticLevel.off => Colors.purple,
       };
+}
+
+/// Colors used by the JSON/XML tree viewers. See
+/// [NetSightAppTheme.viewerColors].
+class NetSightViewerColors {
+  const NetSightViewerColors({
+    required this.string,
+    required this.number,
+    required this.boolean,
+    required this.muted,
+    required this.name,
+    required this.link,
+  });
+
+  final Color string;
+  final Color number;
+  final Color boolean;
+  final Color muted;
+  final Color name;
+  final Color link;
 }

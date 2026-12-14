@@ -132,4 +132,43 @@ void main() {
     final richTexts = tester.widgetList<RichText>(find.byType(RichText));
     expect(richTexts.any((text) => hasHighlightedSpan(text.text)), isTrue);
   });
+
+  testWidgets('search highlight keeps dark text on the yellow background', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(),
+        localizationsDelegates: const [
+          DefaultMaterialLocalizations.delegate,
+          DefaultWidgetsLocalizations.delegate,
+        ],
+        supportedLocales: const [Locale('en', 'US')],
+        home: Scaffold(
+          body: LogsScreen(
+            scrollController: scrollController,
+            netsightLogger: logger,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'gamma');
+    await tester.pumpAndSettle();
+
+    final highlighted = <TextSpan>[];
+    void collect(InlineSpan span) {
+      if (span is! TextSpan) return;
+      if (span.style?.backgroundColor != null) highlighted.add(span);
+      span.children?.forEach(collect);
+    }
+
+    for (final rich in tester.widgetList<RichText>(find.byType(RichText))) {
+      collect(rich.text);
+    }
+    expect(highlighted, isNotEmpty);
+    for (final span in highlighted) {
+      expect(span.style?.color, Colors.black87);
+    }
+  });
 }

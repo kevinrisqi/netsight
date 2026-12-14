@@ -1,3 +1,46 @@
+## Unreleased
+
+### Fixed — capture & replay
+- Each request gets its own call id (stored in `RequestOptions.extra`), so
+  retry interceptors and `copyWith` no longer merge calls or leave them
+  stuck loading.
+- Capture can never fail the host app's request: all interceptor work is
+  guarded, and an adapter used before `addAdapter` is a no-op.
+- Replay sends the original (pre-redaction) request, encodes Map/List
+  bodies as JSON, refuses form-data and incomplete/redacted calls, closes
+  its HttpClient and times out after 30 s.
+- Response header values are stored as `a, b` instead of `[a, b]`; body
+  sizes are real byte counts; captured Map/List bodies are snapshotted.
+- In-flight calls are no longer counted as errors; error and log text is
+  scrubbed by the redaction rules; storage hands out immutable lists.
+
+### Fixed — copy, cURL & export
+- Share call, Share cURL and TXT/HAR export honour the visibility toggles.
+- cURL: safe shell quoting everywhere, real URL with port and encoded
+  query, `-F` for multipart (with field names), urlencoded/JSON content
+  types, `--compressed` for gzip/deflate/br, `-I` for HEAD.
+- HAR 1.2: no null `postData`, form `params`, full status texts, base64
+  binary content, correct sizes and MIME types.
+- JSON pretty-printing is lossless (big integers, `1e2`, key order kept).
+- Binary bodies show `<binary data, N bytes>` instead of int arrays.
+- Large exports are generated off the UI thread.
+
+### Fixed — inspector UI
+- Sorting the calls list no longer crashes (response time, pending calls).
+- Simple/Detail bodies are formatted once, off the UI thread, and are no
+  longer re-formatted on every network event; tab state survives switching.
+- Field search is fast on large bodies and readable in dark mode.
+- Request Simple view shows form data and plain text correctly.
+- Timeline pauses when hidden and its canvas is bounded.
+- Better contrast in light/dark mode, translated strings and tooltips,
+  remembered overlay bubble position, 48 dp tap targets, and fixes for
+  setState-after-dispose and hero tag assertions.
+
+### API
+- `Exporter`, `HarExporter`, `TextExporter`, `ExportFormat` and
+  `ExportResult` are now exported from `package:netsight/netsight.dart`.
+- `NetSightFormDataFile` has an optional `fieldName`.
+
 ## 1.3.4
 
 - Simple view now pretty-prints request/response bodies that Dio has

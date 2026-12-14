@@ -83,7 +83,7 @@ void main() {
         size: 16,
         checkTime: true,
         body: '{"result": "ok"}',
-        headers: {'content-type': '[application/json]'},
+        headers: {'content-type': 'application/json'},
       );
 
       verify(
@@ -145,7 +145,7 @@ void main() {
         size: 16,
         checkTime: true,
         body: '{"result": "ok"}',
-        headers: {'content-type': '[application/json]'},
+        headers: {'content-type': 'application/json'},
       );
 
       verify(
@@ -181,7 +181,7 @@ void main() {
         formDataFiles: [
           NetSightFormDataFile(name, "image/png", file.lengthSync()),
         ],
-        body: 'Form data',
+        body: '',
         headers: {'content-type': 'multipart/form-data'},
       );
       final responseMatcher = buildResponseMatcher(checkTime: true);
@@ -208,7 +208,7 @@ void main() {
         size: 16,
         checkTime: true,
         body: '{"result": "ok"}',
-        headers: {'content-type': '[application/json]'},
+        headers: {'content-type': 'application/json'},
       );
 
       verify(
@@ -312,7 +312,7 @@ void main() {
       status: 500,
       size: 0,
       checkTime: true,
-      headers: {'content-type': '[application/json]'},
+      headers: {'content-type': 'application/json'},
     );
 
     verify(() => netsightCore.addResponse(any(that: nextResponseMatcher), any()));
@@ -334,18 +334,12 @@ void main() {
   });
 
   test("should handle call with error where response is null", () async {
-    dioAdapter.onGet(
-      'https://test.com/json',
-      (server) =>
-          server.throws(0, DioException(requestOptions: RequestOptions())),
-      headers: {"content-type": "application/json"},
+    dio.httpClientAdapter = _ThrowingAdapter(
+      (options) => DioException(requestOptions: options),
     );
 
     try {
-      await dio.get<void>(
-        'https://test.com/json',
-        options: Options(headers: {"content-type": "application/json"}),
-      );
+      await dio.get<void>('https://test.com/json');
     } catch (_) {}
 
     final nextResponseMatcher = buildResponseMatcher(
@@ -358,23 +352,15 @@ void main() {
   });
 
   test("should handle call with error where response is not null", () async {
-    dioAdapter.onGet(
-      'https://test.com/json',
-      (server) => server.throws(
-        0,
-        DioException(
-          requestOptions: RequestOptions(),
-          response: Response(requestOptions: RequestOptions(), data: "{}"),
-        ),
+    dio.httpClientAdapter = _ThrowingAdapter(
+      (options) => DioException(
+        requestOptions: options,
+        response: Response(requestOptions: options, data: "{}"),
       ),
-      headers: {"content-type": "application/json"},
     );
 
     try {
-      await dio.get<void>(
-        'https://test.com/json',
-        options: Options(headers: {"content-type": "application/json"}),
-      );
+      await dio.get<void>('https://test.com/json');
     } catch (_) {}
 
     final nextResponseMatcher = buildResponseMatcher(
@@ -385,4 +371,21 @@ void main() {
 
     verify(() => netsightCore.addResponse(any(that: nextResponseMatcher), any()));
   });
+}
+
+/// Adapter that fails every request with the exception built by [_build].
+class _ThrowingAdapter implements HttpClientAdapter {
+  _ThrowingAdapter(this._build);
+
+  final DioException Function(RequestOptions options) _build;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<List<int>>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => throw _build(options);
+
+  @override
+  void close({bool force = false}) {}
 }

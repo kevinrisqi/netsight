@@ -1,6 +1,11 @@
 export 'package:netsight/src/core/netsight.dart';
 export 'package:netsight/src/core/netsight_adapter.dart';
 export 'package:netsight/src/core/netsight_core.dart';
+export 'package:netsight/src/export/exporter.dart';
+export 'package:netsight/src/export/har_exporter.dart';
+export 'package:netsight/src/export/text_exporter.dart';
+export 'package:netsight/src/model/export_format.dart';
+export 'package:netsight/src/model/export_result.dart';
 export 'package:netsight/src/model/netsight_configuration.dart';
 export 'package:netsight/src/model/netsight_console_log_config.dart';
 export 'package:netsight/src/model/netsight_details_view.dart';

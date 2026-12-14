@@ -19,73 +19,84 @@ class CallsListScreen extends StatelessWidget {
   final bool sortAscending;
   final void Function(NetSightHttpCall) onListItemClicked;
 
-  /// Returns sorted calls based [sortOption] and [sortAscending].
-  List<NetSightHttpCall> get _sortedCalls => switch (sortOption) {
-    CallsListSortOption.time =>
-      sortAscending
-          ? (calls..sort(
-              (NetSightHttpCall call1, NetSightHttpCall call2) =>
-                  call1.createdTime.compareTo(call2.createdTime),
-            ))
-          : (calls..sort(
-              (NetSightHttpCall call1, NetSightHttpCall call2) =>
-                  call2.createdTime.compareTo(call1.createdTime),
-            )),
-    CallsListSortOption.responseTime =>
-      sortAscending
-          ? (calls
-              ..sort()
-              ..sort(
-                (NetSightHttpCall call1, NetSightHttpCall call2) =>
-                    call1.response?.time.compareTo(call2.response!.time) ?? -1,
-              ))
-          : (calls..sort(
-              (NetSightHttpCall call1, NetSightHttpCall call2) =>
-                  call2.response?.time.compareTo(call1.response!.time) ?? -1,
-            )),
-    CallsListSortOption.responseCode =>
-      sortAscending
-          ? (calls..sort(
-              (NetSightHttpCall call1, NetSightHttpCall call2) =>
-                  call1.response?.status?.compareTo(call2.response!.status!) ??
-                  -1,
-            ))
-          : (calls..sort(
-              (NetSightHttpCall call1, NetSightHttpCall call2) =>
-                  call2.response?.status?.compareTo(call1.response!.status!) ??
-                  -1,
-            )),
-    CallsListSortOption.responseSize =>
-      sortAscending
-          ? (calls..sort(
-              (NetSightHttpCall call1, NetSightHttpCall call2) =>
-                  call1.response?.size.compareTo(call2.response!.size) ?? -1,
-            ))
-          : (calls..sort(
-              (NetSightHttpCall call1, NetSightHttpCall call2) =>
-                  call2.response?.size.compareTo(call1.response!.size) ?? -1,
-            )),
-    CallsListSortOption.endpoint =>
-      sortAscending
-          ? (calls..sort(
-              (NetSightHttpCall call1, NetSightHttpCall call2) =>
-                  call1.endpoint.compareTo(call2.endpoint),
-            ))
-          : (calls..sort(
-              (NetSightHttpCall call1, NetSightHttpCall call2) =>
-                  call2.endpoint.compareTo(call1.endpoint),
-            )),
-    _ => calls,
-  };
+  /// Returns a sorted copy of [calls] based on [sortOption] and
+  /// [sortAscending]. The source list is never mutated.
+  ///
+  /// Calls that have no value for the sorted field yet (pending calls, or
+  /// calls without a response/status) are always placed last, in both
+  /// directions. Ties fall back to creation time (then id) so the order is
+  /// deterministic.
+  static List<NetSightHttpCall> sortCalls(
+    List<NetSightHttpCall> calls,
+    CallsListSortOption? sortOption,
+    bool sortAscending,
+  ) {
+    final sorted = List<NetSightHttpCall>.of(calls);
+    if (sortOption == null) {
+      return sorted;
+    }
+
+    int tieBreak(NetSightHttpCall a, NetSightHttpCall b) {
+      final int byTime = a.createdTime.compareTo(b.createdTime);
+      return byTime != 0 ? byTime : a.id.compareTo(b.id);
+    }
+
+    int compareNullable<T extends Comparable<Object>>(T? a, T? b) {
+      if (a == null && b == null) {
+        return 0;
+      }
+      if (a == null) {
+        return 1; // Missing values last, regardless of direction.
+      }
+      if (b == null) {
+        return -1;
+      }
+      final int result = a.compareTo(b);
+      return sortAscending ? result : -result;
+    }
+
+    int Function(NetSightHttpCall, NetSightHttpCall) comparator;
+    switch (sortOption) {
+      case CallsListSortOption.time:
+        comparator = (a, b) {
+          final int result = a.createdTime.compareTo(b.createdTime);
+          return sortAscending ? result : -result;
+        };
+      case CallsListSortOption.responseTime:
+        comparator = (a, b) => compareNullable<DateTime>(
+          a.response?.time,
+          b.response?.time,
+        );
+      case CallsListSortOption.responseCode:
+        comparator = (a, b) =>
+            compareNullable<num>(a.response?.status, b.response?.status);
+      case CallsListSortOption.responseSize:
+        comparator = (a, b) =>
+            compareNullable<num>(a.response?.size, b.response?.size);
+      case CallsListSortOption.endpoint:
+        comparator = (a, b) {
+          final int result = a.endpoint.compareTo(b.endpoint);
+          return sortAscending ? result : -result;
+        };
+    }
+
+    sorted.sort((a, b) {
+      final int result = comparator(a, b);
+      return result != 0 ? result : tieBreak(a, b);
+    });
+    return sorted;
+  }
 
   @override
   Widget build(BuildContext context) {
+    // Sorted once per build, not once per item.
+    final sortedCalls = sortCalls(calls, sortOption, sortAscending);
     return ScrollConfiguration(
       behavior: CustomScrollBehavior(),
       child: ListView.builder(
-        itemCount: calls.length,
+        itemCount: sortedCalls.length,
         itemBuilder: (_, int index) =>
-            CallListItemWidget(_sortedCalls[index], onListItemClicked),
+            CallListItemWidget(sortedCalls[index], onListItemClicked),
       ),
     );
   }

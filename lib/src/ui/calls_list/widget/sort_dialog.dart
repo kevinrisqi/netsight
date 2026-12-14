@@ -5,7 +5,7 @@ import 'package:netsight/src/ui/common/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Dialog which can be used to sort netsight calls.
-class SortDialog extends StatelessWidget {
+class SortDialog extends StatefulWidget {
   final CallsListSortOption sortOption;
   final bool sortAscending;
 
@@ -16,15 +16,23 @@ class SortDialog extends StatelessWidget {
   });
 
   @override
+  State<SortDialog> createState() => _SortDialogState();
+}
+
+class _SortDialogState extends State<SortDialog> {
+  // Selection lives in State so it survives rebuilds of the dialog (theme or
+  // locale changes, parent rebuilds) instead of resetting to the inputs.
+  late CallsListSortOption currentSortOption = widget.sortOption;
+  late bool currentSortAscending = widget.sortAscending;
+
+  @override
   Widget build(BuildContext context) {
-    CallsListSortOption currentSortOption = sortOption;
-    bool currentSortAscending = sortAscending;
     return Theme(
       data: NetSightAppTheme.getTheme(
         NetSightAppTheme.resolveBrightness(context),
       ),
-      child: StatefulBuilder(
-        builder: (context, setState) {
+      child: Builder(
+        builder: (context) {
           return AlertDialog(
             title: Text(context.i18n(TranslationKey.sortDialogTitle)),
             content: SingleChildScrollView(
