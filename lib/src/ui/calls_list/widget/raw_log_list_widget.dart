@@ -67,7 +67,7 @@ class RawLogListWidget extends StatelessWidget {
     await Clipboard.setData(ClipboardData(text: text));
 
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(content: Text(context.i18n(TranslationKey.logsCopied))),
       );
     }

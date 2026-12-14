@@ -299,4 +299,5 @@ enum TranslationKey {
   callsListRawLogsToggle,
   callsListScrollTop,
   callsListScrollBottom,
+  logsRefresh,
 }

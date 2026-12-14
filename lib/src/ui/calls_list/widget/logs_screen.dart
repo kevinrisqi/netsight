@@ -17,24 +17,45 @@ class LogsScreen extends StatefulWidget {
     required this.scrollController,
     this.netsightLogger,
     this.isAndroidRawLogsEnabled = false,
+    this.rawLogsRevision = 0,
   });
 
   final ScrollController scrollController;
   final NetSightLogger? netsightLogger;
   final bool isAndroidRawLogsEnabled;
 
+  /// Bump to make the raw (logcat) logs reload. The raw logs are fetched once
+  /// and then kept, rather than re-read on every rebuild.
+  final int rawLogsRevision;
+
   @override
   State<LogsScreen> createState() => _LogsScreenState();
 }
 
 /// State which keeps log filter, search query and bulk action data.
-class _LogsScreenState extends State<LogsScreen> {
+class _LogsScreenState extends State<LogsScreen>
+    with AutomaticKeepAliveClientMixin {
   final TextEditingController _searchController = TextEditingController();
   final Set<DiagnosticLevel> _selectedLevels = {...filterableLogLevels};
 
   bool _autoScrollToNewest = false;
   List<NetSightLog> _visibleLogs = const <NetSightLog>[];
   int _totalLogs = 0;
+  Future<String>? _rawLogsFuture;
+
+  // Keeps search text, level filters and auto-scroll across tab switches.
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void didUpdateWidget(LogsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.rawLogsRevision != widget.rawLogsRevision ||
+        oldWidget.netsightLogger != widget.netsightLogger ||
+        (widget.isAndroidRawLogsEnabled && !oldWidget.isAndroidRawLogsEnabled)) {
+      _rawLogsFuture = null;
+    }
+  }
 
   @override
   void dispose() {
@@ -44,13 +65,14 @@ class _LogsScreenState extends State<LogsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final logger = widget.netsightLogger;
     if (logger == null) return const EmptyLogsWidget();
 
     if (widget.isAndroidRawLogsEnabled) {
       return RawLogListWidget(
         scrollController: widget.scrollController,
-        getRawLogs: logger.getAndroidRawLogs(),
+        getRawLogs: _rawLogsFuture ??= logger.getAndroidRawLogs(),
       );
     }
 
@@ -190,7 +212,7 @@ class _LogsScreenState extends State<LogsScreen> {
     final text = _visibleLogsText(context);
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(content: Text(context.i18n(TranslationKey.logsCopied))),
     );
   }

@@ -44,12 +44,13 @@ class _NetSightCallsListPageState extends State<CallsListPage>
       TextEditingController();
   final List<CallsListTabItem> _tabItems = CallsListTabItem.values;
   final ScrollController _scrollController = ScrollController();
-  late final TabController? _tabController;
+  late final TabController _tabController;
 
   CallsListSortOption _sortOption = CallsListSortOption.time;
   bool _sortAscending = false;
   bool _searchEnabled = false;
   bool isAndroidRawLogsEnabled = false;
+  int _rawLogsRevision = 0;
   int _selectedIndex = 0;
   CallsListFilter _filter = const CallsListFilter();
 
@@ -65,17 +66,23 @@ class _NetSightCallsListPageState extends State<CallsListPage>
       initialIndex: _tabItems.first.index,
     );
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _tabController?.addListener(() {
-        _onTabChanged(_tabController.index);
-      });
-    });
+    _tabController.addListener(_onTabControllerChanged);
+  }
+
+  /// The controller notifies on every animation tick; only react when the
+  /// selected tab actually changed.
+  void _onTabControllerChanged() {
+    final index = _tabController.index;
+    if (index != _selectedIndex) {
+      _onTabChanged(index);
+    }
   }
 
   @override
   void dispose() {
     _queryTextEditingController.dispose();
-    _tabController?.dispose();
+    _tabController.removeListener(_onTabControllerChanged);
+    _tabController.dispose();
     _scrollController.dispose();
 
     super.dispose();
@@ -92,6 +99,7 @@ class _NetSightCallsListPageState extends State<CallsListPage>
         appBar: AppBar(
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
+            tooltip: context.i18n(TranslationKey.callsListBack),
             onPressed: _onBackPressed,
           ),
           title: _searchEnabled
@@ -102,12 +110,20 @@ class _NetSightCallsListPageState extends State<CallsListPage>
               : Text(context.i18n(TranslationKey.netsight)),
           actions: isLoggerTab
               ? <Widget>[
+                  if (isAndroidRawLogsEnabled)
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      tooltip: context.i18n(TranslationKey.logsRefresh),
+                      onPressed: _onLogsRefreshPressed,
+                    ),
                   IconButton(
                     icon: const Icon(Icons.terminal),
+                    tooltip: context.i18n(TranslationKey.callsListRawLogsToggle),
                     onPressed: _onLogsChangePressed,
                   ),
                   IconButton(
                     icon: const Icon(Icons.delete),
+                    tooltip: context.i18n(TranslationKey.logsClear),
                     onPressed: _onClearLogsPressed,
                   ),
                 ]
@@ -115,10 +131,12 @@ class _NetSightCallsListPageState extends State<CallsListPage>
                   if (_searchEnabled)
                     IconButton(
                       icon: const Icon(Icons.help_outline),
+                      tooltip: context.i18n(TranslationKey.callsListSearchHelp),
                       onPressed: _showSearchHelpDialog,
                     ),
                   IconButton(
                     icon: const Icon(Icons.search),
+                    tooltip: context.i18n(TranslationKey.callsListSearch),
                     onPressed: _onSearchPressed,
                   ),
                   IconButton(
@@ -161,6 +179,7 @@ class _NetSightCallsListPageState extends State<CallsListPage>
               scrollController: _scrollController,
               netsightLogger: widget.core.configuration.netsightLogger,
               isAndroidRawLogsEnabled: isAndroidRawLogsEnabled,
+              rawLogsRevision: _rawLogsRevision,
             ),
             TimelineScreen(
               netsightCore: netsightCore,
@@ -212,13 +231,21 @@ class _NetSightCallsListPageState extends State<CallsListPage>
   });
 
   /// Called when logs clear button has been pressed.
-  void _onLogsClearPressed() => setState(() {
+  Future<void> _onLogsClearPressed() async {
+    final logger = widget.core.configuration.netsightLogger;
     if (isAndroidRawLogsEnabled) {
-      widget.core.configuration.netsightLogger.clearAndroidRawLogs();
+      await logger.clearAndroidRawLogs();
+      if (!mounted) return;
+      // The raw logs future is memoized; ask the logs tab to reload it.
+      setState(() => _rawLogsRevision++);
     } else {
-      widget.core.configuration.netsightLogger.clearLogs();
+      logger.clearLogs();
+      setState(() {});
     }
-  });
+  }
+
+  /// Called when the raw logs refresh button has been pressed.
+  void _onLogsRefreshPressed() => setState(() => _rawLogsRevision++);
 
   /// Called when search button. It displays search text field.
   void _onSearchPressed() => setState(() {
@@ -397,7 +424,7 @@ class _NetSightCallsListPageState extends State<CallsListPage>
     if (_scrollController.hasClients) {
       _scrollController.animateTo(
         _scrollController.position.minScrollExtent,
-        duration: const Duration(microseconds: 500),
+        duration: const Duration(milliseconds: 200),
         curve: Curves.ease,
       );
     }
@@ -408,7 +435,7 @@ class _NetSightCallsListPageState extends State<CallsListPage>
     if (_scrollController.hasClients) {
       _scrollController.animateTo(
         _scrollController.position.maxScrollExtent,
-        duration: const Duration(microseconds: 500),
+        duration: const Duration(milliseconds: 200),
         curve: Curves.ease,
       );
     }
@@ -516,14 +543,16 @@ class _LoggerFloatingActionButtons extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
         FloatingActionButton(
-          heroTag: 'h1',
+          heroTag: null,
+          tooltip: context.i18n(TranslationKey.callsListScrollTop),
           backgroundColor: NetSightAppTheme.lightRed,
           onPressed: () => scrollLogsList(true),
           child: const Icon(Icons.arrow_upward, color: NetSightAppTheme.white),
         ),
         const SizedBox(height: 8),
         FloatingActionButton(
-          heroTag: 'h2',
+          heroTag: null,
+          tooltip: context.i18n(TranslationKey.callsListScrollBottom),
           backgroundColor: NetSightAppTheme.lightRed,
           onPressed: () => scrollLogsList(false),
           child: const Icon(

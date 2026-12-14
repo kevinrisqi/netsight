@@ -332,6 +332,7 @@ class Translations {
         TranslationKey.callsListRawLogsToggle: "Toggle raw Android logs",
         TranslationKey.callsListScrollTop: "Scroll to top",
         TranslationKey.callsListScrollBottom: "Scroll to bottom",
+        TranslationKey.logsRefresh: "Refresh logs",
       },
     );
   }
@@ -656,6 +657,7 @@ class Translations {
         TranslationKey.callsListRawLogsToggle: "Przełącz surowe logi Androida",
         TranslationKey.callsListScrollTop: "Przewiń na górę",
         TranslationKey.callsListScrollBottom: "Przewiń na dół",
+        TranslationKey.logsRefresh: "Odśwież logi",
       },
     );
   }
