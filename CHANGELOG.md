@@ -1,4 +1,4 @@
-## Unreleased
+## 1.3.4
 
 - Simple view now pretty-prints request/response bodies that Dio has
   already decoded into a `Map`/`List`. Previously they were shown as one
