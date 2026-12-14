@@ -7,6 +7,7 @@ import 'package:netsight/src/export/exporter.dart';
 import 'package:netsight/src/export/export_service.dart';
 import 'package:netsight/src/utils/operating_system.dart';
 import 'package:netsight/src/services/replay/replay_service.dart';
+import 'package:netsight/src/services/replay/replay_snapshot_store.dart';
 import 'package:netsight/src/services/tag/netsight_tag_service.dart';
 import 'package:netsight/src/services/duplicate/netsight_duplicate_detector.dart';
 import 'package:netsight/src/services/overlay/netsight_overlay_service.dart';
@@ -43,6 +44,14 @@ class NetSightCore {
 
   late final ReplayService _replayService;
 
+  /// Raw (pre-redaction) request data kept in memory only, so calls can be
+  /// replayed faithfully. Never exposed to the UI or to exports.
+  final NetSightReplaySnapshotStore _replaySnapshots =
+      NetSightReplaySnapshotStore();
+
+  /// Whether [dispose] was called.
+  bool _isDisposed = false;
+
   late final NetSightTagService tagService;
 
   late final NetSightOverlayService _overlayService;
@@ -61,7 +70,7 @@ class NetSightCore {
   /// Creates netsight core instance
   NetSightCore({required NetSightConfiguration configuration}) {
     _configuration = configuration;
-    _replayService = ReplayService(this);
+    _replayService = ReplayService(this, snapshots: _replaySnapshots);
     tagService = NetSightTagService();
     _overlayService = NetSightOverlayService();
     _redactionService = NetSightRedactionService(configuration: _configuration);
@@ -117,6 +126,12 @@ class NetSightCore {
 
   /// Dispose subjects and subscriptions
   void dispose() {
+    if (_isDisposed) {
+      return;
+    }
+    _isDisposed = true;
+    NetSightVmService.unregister(this);
+    _replaySnapshots.clear();
     _shakeDetector?.stopListening();
     _overlayService.remove();
     _configuration.notificationAdapter?.dispose();
@@ -138,11 +153,16 @@ class NetSightCore {
         calls.isNotEmpty) {
       final BuildContext? context = getContext();
       if (context != null) {
-        final NetSightStats stats = _configuration.netsightStorage.getStats();
-        await _configuration.notificationAdapter?.showStatsNotification(
-          context: context,
-          stats: stats,
-        );
+        try {
+          final NetSightStats stats = _configuration.netsightStorage
+              .getStats();
+          await _configuration.notificationAdapter?.showStatsNotification(
+            context: context,
+            stats: stats,
+          );
+        } catch (error) {
+          NetSightUtils.log('NetSight failed to show notification: $error');
+        }
       }
     }
   }
@@ -150,6 +170,9 @@ class NetSightCore {
   /// Opens Http calls inspector. This will navigate user to the new fullscreen
   /// page where all listened http calls can be viewed.
   Future<void> navigateToCallListScreen() async {
+    if (_isDisposed) {
+      return;
+    }
     final BuildContext? context = getContext();
     if (context == null) {
       NetSightUtils.log(
@@ -162,10 +185,15 @@ class NetSightCore {
       _isInspectorOpened = true;
       inspectorOpenedListenable.value = true;
       _overlayService.markNeedsBuild();
-      await Navigation.navigateToCallsList(core: this);
-      _isInspectorOpened = false;
-      inspectorOpenedListenable.value = false;
-      _overlayService.markNeedsBuild();
+      try {
+        await Navigation.navigateToCallsList(core: this);
+      } finally {
+        _isInspectorOpened = false;
+        if (!_isDisposed) {
+          inspectorOpenedListenable.value = false;
+          _overlayService.markNeedsBuild();
+        }
+      }
     }
   }
 
@@ -175,7 +203,15 @@ class NetSightCore {
 
   /// Add netsight http call to calls subject
   FutureOr<void> addCall(NetSightHttpCall call) {
-    call.tag = tagService.consumeTag();
+    // Replays are triggered by the inspector and must not use up a pending tag.
+    if (!call.isReplay) {
+      call.tag = tagService.consumeTag();
+    }
+    _captureReplaySnapshot(call);
+    _redactionService.redactCall(call);
+    _visibilityService.hideCall(call);
+    // Inspected after redaction so the call is compared the same way as the
+    // already stored (redacted) ones.
     if (_configuration.detectDuplicates) {
       NetSightDuplicateDetector.inspect(
         newCall: call,
@@ -183,14 +219,22 @@ class NetSightCore {
         window: _configuration.duplicateDetectionWindow,
       );
     }
-    _redactionService.redactCall(call);
-    _visibilityService.hideCall(call);
     return _configuration.netsightStorage.addCall(call);
   }
 
   /// Add error to existing netsight http call
-  FutureOr<void> addError(NetSightHttpError error, int requestId) =>
-      _configuration.netsightStorage.addError(error, requestId);
+  FutureOr<void> addError(NetSightHttpError error, int requestId) {
+    // Error text may embed the full URL (with secret query parameters).
+    final dynamic rawError = error.error;
+    if (_redactionService.isEnabled && rawError != null) {
+      final text = rawError.toString();
+      final redacted = _redactionService.redactText(text);
+      if (redacted != text) {
+        error.error = redacted;
+      }
+    }
+    return _configuration.netsightStorage.addError(error, requestId);
+  }
 
   /// Add response to existing netsight http call
   FutureOr<void> addResponse(NetSightHttpResponse response, int requestId) {
@@ -212,7 +256,10 @@ class NetSightCore {
   }
 
   /// Remove all calls from calls subject
-  FutureOr<void> removeCalls() => _configuration.netsightStorage.removeCalls();
+  FutureOr<void> removeCalls() {
+    _replaySnapshots.clear();
+    return _configuration.netsightStorage.removeCalls();
+  }
 
   /// Selects call with given [requestId]. It may return null.
   @protected
@@ -244,14 +291,31 @@ class NetSightCore {
   }) => _replayService.replayCall(originalCall: originalCall, context: context);
 
   /// Adds new log to NetSight logger.
-  void addLog(NetSightLog log) => _configuration.netsightLogger.add(log);
+  void addLog(NetSightLog log) =>
+      _configuration.netsightLogger.add(_redactionService.redactLog(log));
 
   /// Adds list of logs to NetSight logger
-  void addLogs(List<NetSightLog> logs) =>
-      _configuration.netsightLogger.addAll(logs);
+  void addLogs(List<NetSightLog> logs) => _configuration.netsightLogger.addAll(
+    _redactionService.isEnabled
+        ? logs.map(_redactionService.redactLog).toList()
+        : logs,
+  );
 
   /// Returns flag which determines whether inspector is opened
   bool get isInspectorOpened => _isInspectorOpened;
+
+  /// Keeps the raw request of [call] for replay. Capture problems must never
+  /// prevent the call from being stored.
+  void _captureReplaySnapshot(NetSightHttpCall call) {
+    try {
+      _replaySnapshots.capture(
+        call,
+        maxCalls: _configuration.netsightStorage.maxCallsCount,
+      );
+    } catch (error) {
+      NetSightUtils.log('NetSight failed to keep replay data: $error');
+    }
+  }
 
   /// Subscribes to storage for call changes.
   void _subscribeToCallChanges() {

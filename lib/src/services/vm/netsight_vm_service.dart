@@ -9,6 +9,18 @@ class NetSightVmService {
   static bool _registered = false;
   static NetSightCore? _activeCore;
 
+  /// Core the registered extensions currently route to.
+  @visibleForTesting
+  static NetSightCore? get activeCore => _activeCore;
+
+  /// Stops routing extensions to [core], if it is the active one. Called when
+  /// the core is disposed so the extensions do not keep it alive.
+  static void unregister(NetSightCore core) {
+    if (identical(_activeCore, core)) {
+      _activeCore = null;
+    }
+  }
+
   /// Registers `ext.netsight.*` extensions once per isolate.
   static void register(NetSightCore core) {
     _activeCore = core;

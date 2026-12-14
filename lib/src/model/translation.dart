@@ -185,6 +185,7 @@ enum TranslationKey {
   saveLoading,
   replay,
   replayMultipartNotSupported,
+  replayDataUnavailable,
   replaySuccess,
   replaySuccessMessage,
   replayError,
