@@ -23,7 +23,10 @@ class NetSightCopyHelper {
   }
 
   static void _showSnackBar(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    // Without a Material ancestor there is no messenger to report to; the
+    // copy itself already happened, so skip the confirmation silently.
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(message)));
   }
 }

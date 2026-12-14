@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:netsight/src/model/translation.dart';
 import 'package:netsight/src/ui/common/context_ext.dart';
+import 'package:netsight/src/ui/common/theme.dart';
 import 'package:netsight/src/utils/netsight_parser.dart';
 
 class JsonViewer extends StatefulWidget {
@@ -24,7 +25,9 @@ class JsonViewer extends StatefulWidget {
 class _NetSightJsonViewerState extends State<JsonViewer> {
   dynamic _parsedJson;
   bool _isParsing = false;
+  bool _hasError = false;
   String? _parseError;
+  int _generation = 0;
 
   @override
   void initState() {
@@ -40,36 +43,47 @@ class _NetSightJsonViewerState extends State<JsonViewer> {
     }
   }
 
+  @override
+  void dispose() {
+    _generation++;
+    super.dispose();
+  }
+
+  /// Parses [JsonViewer.jsonObject]. Runs before build (initState /
+  /// didUpdateWidget), so state is assigned directly. Results of an older
+  /// parse that finish after the input changed are ignored.
   void _initJson() {
+    final generation = ++_generation;
+    _parsedJson = null;
+    _parseError = null;
+    _hasError = false;
+    _isParsing = false;
+
     if (widget.jsonObject is String) {
       final str = widget.jsonObject as String;
       if (str.length > 10000) {
-        setState(() {
-          _isParsing = true;
-          _parseError = null;
-        });
+        _isParsing = true;
         compute(NetSightParser.tryDecodeJson, str)
             .then((value) {
-              if (!mounted) return;
+              if (!mounted || generation != _generation) return;
               setState(() {
                 _parsedJson = value;
                 _isParsing = false;
-                if (value == null) {
-                  _parseError = 'Failed to parse JSON';
-                }
+                _hasError = value == null;
               });
             })
-            .catchError((e) {
-              if (!mounted) return;
+            .catchError((Object e) {
+              if (!mounted || generation != _generation) return;
               setState(() {
                 _parseError = e.toString();
+                _hasError = true;
                 _isParsing = false;
               });
             });
       } else {
         final decoded = NetSightParser.tryDecodeJson(str);
         if (decoded == null) {
-          _parseError = 'Failed to parse JSON';
+          _hasError = true;
         } else {
           _parsedJson = decoded;
         }
@@ -98,9 +112,11 @@ class _NetSightJsonViewerState extends State<JsonViewer> {
       );
     }
 
-    if (_parseError != null) {
+    if (_hasError) {
+      final reason =
+          _parseError ?? context.i18n(TranslationKey.jsonViewerParseFailed);
       return SelectableText(
-        '${context.i18n(TranslationKey.jsonViewerInvalid)}$_parseError\n\n${widget.jsonObject}',
+        '${context.i18n(TranslationKey.jsonViewerInvalid)}$reason\n\n${widget.jsonObject}',
       );
     }
 
@@ -189,7 +205,7 @@ class _MapViewer extends StatelessWidget {
         Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
     if (overlay == null) return;
 
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
     final copiedMessage = context.i18n(TranslationKey.jsonViewerCopied);
 
     final selected = await showMenu<String>(
@@ -212,7 +228,7 @@ class _MapViewer extends StatelessWidget {
 
     if (selected == 'path') {
       await Clipboard.setData(ClipboardData(text: jsonPath));
-      messenger.showSnackBar(
+      messenger?.showSnackBar(
         SnackBar(
           content: Text(copiedMessage),
           duration: const Duration(seconds: 2),
@@ -221,7 +237,7 @@ class _MapViewer extends StatelessWidget {
     } else if (selected == 'subtree') {
       const encoder = JsonEncoder.withIndent('  ');
       await Clipboard.setData(ClipboardData(text: encoder.convert(map)));
-      messenger.showSnackBar(
+      messenger?.showSnackBar(
         SnackBar(
           content: Text(copiedMessage),
           duration: const Duration(seconds: 2),
@@ -291,7 +307,7 @@ class _ListViewer extends StatelessWidget {
         Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
     if (overlay == null) return;
 
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
     final copiedMessage = context.i18n(TranslationKey.jsonViewerCopied);
 
     final selected = await showMenu<String>(
@@ -314,7 +330,7 @@ class _ListViewer extends StatelessWidget {
 
     if (selected == 'path') {
       await Clipboard.setData(ClipboardData(text: jsonPath));
-      messenger.showSnackBar(
+      messenger?.showSnackBar(
         SnackBar(
           content: Text(copiedMessage),
           duration: const Duration(seconds: 2),
@@ -323,7 +339,7 @@ class _ListViewer extends StatelessWidget {
     } else if (selected == 'subtree') {
       const encoder = JsonEncoder.withIndent('  ');
       await Clipboard.setData(ClipboardData(text: encoder.convert(list)));
-      messenger.showSnackBar(
+      messenger?.showSnackBar(
         SnackBar(
           content: Text(copiedMessage),
           duration: const Duration(seconds: 2),
@@ -376,8 +392,10 @@ class _ListViewer extends StatelessWidget {
                               '[remaining]',
                               '${list.length - listLimit}',
                             ),
-                        style: const TextStyle(
-                          color: Colors.blue,
+                        style: TextStyle(
+                          color: NetSightAppTheme.viewerColors(
+                            NetSightAppTheme.resolveBrightness(context),
+                          ).link,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -450,7 +468,7 @@ class _KeyValueViewer extends StatelessWidget {
         Overlay.maybeOf(context)?.context.findRenderObject() as RenderBox?;
     if (overlay == null) return;
 
-    final messenger = ScaffoldMessenger.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
     final copiedMessage = context.i18n(TranslationKey.jsonViewerCopied);
 
     final selected = await showMenu<String>(
@@ -473,7 +491,7 @@ class _KeyValueViewer extends StatelessWidget {
 
     if (selected == 'path') {
       await Clipboard.setData(ClipboardData(text: jsonPath));
-      messenger.showSnackBar(
+      messenger?.showSnackBar(
         SnackBar(
           content: Text(copiedMessage),
           duration: const Duration(seconds: 2),
@@ -481,7 +499,7 @@ class _KeyValueViewer extends StatelessWidget {
       );
     } else if (selected == 'value') {
       await Clipboard.setData(ClipboardData(text: value?.toString() ?? 'null'));
-      messenger.showSnackBar(
+      messenger?.showSnackBar(
         SnackBar(
           content: Text(copiedMessage),
           duration: const Duration(seconds: 2),
@@ -492,21 +510,24 @@ class _KeyValueViewer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Color valueColor = Colors.grey;
+    final colors = NetSightAppTheme.viewerColors(
+      NetSightAppTheme.resolveBrightness(context),
+    );
+    Color valueColor = colors.muted;
     String displayValue = 'null';
     if (value is String) {
       if (value == '{}' || value == '[]') {
-        valueColor = Colors.grey;
+        valueColor = colors.muted;
         displayValue = value as String;
       } else {
-        valueColor = Colors.green;
+        valueColor = colors.string;
         displayValue = '"$value"';
       }
     } else if (value is num) {
-      valueColor = Colors.orange;
+      valueColor = colors.number;
       displayValue = value.toString();
     } else if (value is bool) {
-      valueColor = Colors.blue;
+      valueColor = colors.boolean;
       displayValue = value.toString();
     }
 
