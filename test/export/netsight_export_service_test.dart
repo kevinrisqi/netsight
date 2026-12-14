@@ -105,7 +105,7 @@ void _verifyLogLines(String result) {
     'TranslationKey.saveHeaderTitle',
     'TranslationKey.saveHeaderAppName  NetSight',
     'TranslationKey.saveHeaderPackage pl.hasoft.netsight',
-    'TranslationKey.saveHeaderTitle 1.0',
+    'TranslationKey.saveHeaderVersion 1.0',
     'TranslationKey.saveHeaderBuildNumber 1',
     'TranslationKey.saveHeaderGenerated',
     '',
@@ -146,7 +146,7 @@ void _verifyLogLines(String result) {
     '--------------------------------------------',
     'TranslationKey.saveLogCurl',
     '--------------------------------------------',
-    'curl -X POST ',
+    "curl -X 'POST' ",
     '==============================================',
     '',
   ];

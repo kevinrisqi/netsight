@@ -1,6 +1,7 @@
 // ignore_for_file: use_build_context_synchronously
 
 import 'package:netsight/src/core/netsight_core.dart';
+import 'package:netsight/src/export/export_service.dart';
 import 'package:netsight/src/export/har_exporter.dart';
 import 'package:netsight/src/export/text_exporter.dart';
 import 'package:netsight/src/utils/operating_system.dart';
@@ -297,8 +298,10 @@ class _NetSightCallsListPageState extends State<CallsListPage>
     final format = await ExportFormatDialog.show(context);
     if (format == null) return;
 
-    final result = await netsightCore.exportCalls(
+    final result = await ExportService.exportCalls(
       context: context,
+      calls: netsightCore.getCalls(),
+      visibility: netsightCore.visibility.effective,
       exporter: format == ExportFormat.txt ? TextExporter() : HarExporter(),
     );
 

@@ -80,6 +80,7 @@ class _NetSightCallDetailsFabState extends State<CallDetailsFab> {
     await ExportService.shareCall(
       context: context,
       call: widget.call,
+      visibility: widget.core.visibility.effective,
       sharePositionOrigin: sharePositionOrigin,
     );
     setState(() => _isExpanded = false);
@@ -94,6 +95,7 @@ class _NetSightCallDetailsFabState extends State<CallDetailsFab> {
     await ExportService.shareCurlCommand(
       context: context,
       call: widget.call,
+      visibility: widget.core.visibility.effective,
       sharePositionOrigin: sharePositionOrigin,
     );
     setState(() => _isExpanded = false);
