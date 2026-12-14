@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:netsight/src/model/translation.dart';
 import 'package:netsight/src/ui/common/context_ext.dart';
+import 'package:netsight/src/ui/common/theme.dart';
 import 'package:xml/xml.dart';
 
 /// Collapsible tree viewer for XML response bodies.
@@ -21,6 +22,7 @@ class _XmlViewerState extends State<XmlViewer> {
   XmlDocument? _document;
   bool _isParsing = false;
   String? _parseError;
+  int _generation = 0;
 
   @override
   void initState() {
@@ -36,26 +38,45 @@ class _XmlViewerState extends State<XmlViewer> {
     }
   }
 
+  @override
+  void dispose() {
+    _generation++;
+    super.dispose();
+  }
+
+  /// Parses [XmlViewer.body]. Runs before build (initState / didUpdateWidget)
+  /// so state is assigned directly. Results of an older parse that finish
+  /// after the body changed (or the widget went away) are ignored.
   void _initXml() {
+    final generation = ++_generation;
+    _document = null;
+    _parseError = null;
+    _isParsing = false;
+
     final raw = widget.body?.toString() ?? '';
     if (raw.isEmpty) return;
 
     if (raw.length > 10000) {
-      setState(() {
-        _isParsing = true;
-        _parseError = null;
-        _document = null;
-      });
-      compute(_parseXml, raw).then((result) {
-        setState(() {
-          _isParsing = false;
-          if (result is XmlDocument) {
-            _document = result;
-          } else {
-            _parseError = result as String;
-          }
-        });
-      });
+      _isParsing = true;
+      compute(_parseXml, raw)
+          .then((result) {
+            if (!mounted || generation != _generation) return;
+            setState(() {
+              _isParsing = false;
+              if (result is XmlDocument) {
+                _document = result;
+              } else {
+                _parseError = result as String;
+              }
+            });
+          })
+          .catchError((Object e) {
+            if (!mounted || generation != _generation) return;
+            setState(() {
+              _isParsing = false;
+              _parseError = e.toString();
+            });
+          });
     } else {
       final result = _parseXml(raw);
       if (result is XmlDocument) {
@@ -181,8 +202,10 @@ class _XmlElementNodeState extends State<_XmlElementNode> {
                               '[remaining]',
                               '${childElements.length - _childLimit}',
                             ),
-                        style: const TextStyle(
-                          color: Colors.blue,
+                        style: TextStyle(
+                          color: NetSightAppTheme.viewerColors(
+                            NetSightAppTheme.resolveBrightness(context),
+                          ).link,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -214,6 +237,9 @@ class _LeafNode extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = element.innerText.trim();
     final attrs = element.attributes;
+    final colors = NetSightAppTheme.viewerColors(
+      NetSightAppTheme.resolveBrightness(context),
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -232,11 +258,14 @@ class _LeafNode extends StatelessWidget {
                 Flexible(
                   child: Text(
                     '"$text"',
-                    style: const TextStyle(color: Colors.green),
+                    style: TextStyle(color: colors.string),
                   ),
                 )
               else
-                const Text('(empty)', style: TextStyle(color: Colors.grey)),
+                Text(
+                  context.i18n(TranslationKey.xmlViewerEmpty),
+                  style: TextStyle(color: colors.muted),
+                ),
             ],
           ),
           if (attrs.isNotEmpty)
@@ -258,6 +287,9 @@ class _AttributesRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = NetSightAppTheme.viewerColors(
+      NetSightAppTheme.resolveBrightness(context),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: attributes.map((attr) {
@@ -269,15 +301,15 @@ class _AttributesRow extends StatelessWidget {
             children: [
               Text(
                 '@${attr.name.local}: ',
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.bold,
-                  color: Colors.purple,
+                  color: colors.name,
                 ),
               ),
               Flexible(
                 child: Text(
                   '"${attr.value}"',
-                  style: const TextStyle(color: Colors.green),
+                  style: TextStyle(color: colors.string),
                 ),
               ),
             ],

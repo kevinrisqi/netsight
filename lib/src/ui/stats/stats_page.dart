@@ -235,9 +235,9 @@ class _RatioSection extends StatelessWidget {
           Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           if (total == 0)
-            const Text(
-              'No data available',
-              style: TextStyle(color: NetSightAppTheme.grey),
+            Text(
+              context.i18n(TranslationKey.statsNoData),
+              style: const TextStyle(color: NetSightAppTheme.grey),
             )
           else
             Wrap(

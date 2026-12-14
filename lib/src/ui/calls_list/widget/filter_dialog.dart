@@ -5,20 +5,28 @@ import 'package:netsight/src/ui/common/theme.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Dialog which selects method, status and duplicate filters for calls.
-class FilterDialog extends StatelessWidget {
+class FilterDialog extends StatefulWidget {
   const FilterDialog({super.key, required this.filter});
 
   final CallsListFilter filter;
 
   @override
+  State<FilterDialog> createState() => _FilterDialogState();
+}
+
+class _FilterDialogState extends State<FilterDialog> {
+  // Selection lives in State so it survives rebuilds of the dialog instead
+  // of resetting to the filter the dialog was opened with.
+  late CallsListFilter currentFilter = widget.filter;
+
+  @override
   Widget build(BuildContext context) {
-    CallsListFilter currentFilter = filter;
     return Theme(
       data: NetSightAppTheme.getTheme(
         NetSightAppTheme.resolveBrightness(context),
       ),
-      child: StatefulBuilder(
-        builder: (context, setState) {
+      child: Builder(
+        builder: (context) {
           void toggleMethod(CallsListMethod method) => setState(() {
             final methods = <CallsListMethod>{...currentFilter.selectedMethods};
             if (!methods.remove(method)) methods.add(method);

@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:netsight/src/model/netsight_http_call.dart';
+import 'package:netsight/src/model/translation.dart';
 import 'package:netsight/src/services/storage/netsight_storage.dart';
+import 'package:netsight/src/ui/common/context_ext.dart';
 import 'package:netsight/src/ui/common/theme.dart';
 import 'package:flutter/material.dart';
 
@@ -26,6 +28,18 @@ class NetSightOverlayBubble extends StatefulWidget {
     this.showWhenEmpty = false,
   });
 
+  /// Smallest comfortable touch target edge (Material / WCAG guidance).
+  static const double minTapTarget = 48;
+
+  /// Last position the user dragged the bubble to. The bubble widget is torn
+  /// down while the inspector is open, so this lives outside the State to let
+  /// it reappear where it was left.
+  static Offset? _lastOffset;
+
+  /// Forgets the remembered position (tests, or an explicit reset).
+  @visibleForTesting
+  static void resetRememberedPosition() => _lastOffset = null;
+
   @override
   State<NetSightOverlayBubble> createState() => _NetSightOverlayBubbleState();
 }
@@ -42,22 +56,16 @@ class _NetSightOverlayBubbleState extends State<NetSightOverlayBubble> {
 
     // Constrain position within screen safe area bounds.
     if (!_isInitialized) {
-      _offset = Offset(screenSize.width - 150, padding.top + 60);
+      _offset =
+          NetSightOverlayBubble._lastOffset ??
+          Offset(screenSize.width - 150, padding.top + 60);
       _isInitialized = true;
-    } else {
-      final double minX = padding.left + 8;
-      final double maxX = math.max(minX, screenSize.width - padding.right - 90);
-      final double minY = padding.top + 8;
-      final double maxY = math.max(
-        minY,
-        screenSize.height - padding.bottom - 56,
-      );
-
-      _offset = Offset(
-        _offset.dx.clamp(minX, maxX),
-        _offset.dy.clamp(minY, maxY),
-      );
     }
+    final double minX = padding.left + 8;
+    final double maxX = math.max(minX, screenSize.width - padding.right - 90);
+    final double minY = padding.top + 8;
+    final double maxY = math.max(minY, screenSize.height - padding.bottom - 56);
+    _offset = Offset(_offset.dx.clamp(minX, maxX), _offset.dy.clamp(minY, maxY));
 
     return Positioned(
       left: _offset.dx,
@@ -66,6 +74,7 @@ class _NetSightOverlayBubbleState extends State<NetSightOverlayBubble> {
         onPanUpdate: (details) {
           setState(() {
             _offset += details.delta;
+            NetSightOverlayBubble._lastOffset = _offset;
           });
         },
         child: StreamBuilder<List<NetSightHttpCall>>(
@@ -83,7 +92,7 @@ class _NetSightOverlayBubbleState extends State<NetSightOverlayBubble> {
             final hasErrors = stats.errors > 0;
             final isLoading = stats.loading > 0;
 
-            return Material(
+            final pill = Material(
               color: Colors.transparent,
               child: Container(
                 decoration: BoxDecoration(
@@ -231,6 +240,29 @@ class _NetSightOverlayBubbleState extends State<NetSightOverlayBubble> {
                       ],
                     ),
                   ),
+                ),
+              ),
+            );
+
+            // The pill is visually small; the invisible surrounding box
+            // keeps the touch target at least 48x48 and announces the
+            // bubble as a labelled button to screen readers.
+            return Semantics(
+              button: true,
+              label: context.i18n(TranslationKey.overlayBubbleLabel),
+              value: '${stats.total}',
+              onTap: widget.onTap,
+              excludeSemantics: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: widget.onTap,
+                child: ConstrainedBox(
+                  key: const ValueKey('netsight-overlay-hit-area'),
+                  constraints: const BoxConstraints(
+                    minWidth: NetSightOverlayBubble.minTapTarget,
+                    minHeight: NetSightOverlayBubble.minTapTarget,
+                  ),
+                  child: Center(child: pill),
                 ),
               ),
             );

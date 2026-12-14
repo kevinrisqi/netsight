@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:netsight/src/ui/common/theme.dart';
 
 /// Syntax-highlighted, selectable JSON text.
 ///
@@ -22,22 +23,35 @@ class NetSightJsonHighlight extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SelectableText.rich(
-      TextSpan(style: style, children: buildJsonSpans(text)),
+      TextSpan(
+        style: style,
+        children: buildJsonSpans(
+          text,
+          brightness: NetSightAppTheme.resolveBrightness(context),
+        ),
+      ),
     );
   }
 
   /// Builds the colored [TextSpan]s for one pretty-printed JSON [jsonText].
-  static List<InlineSpan> buildJsonSpans(String jsonText) {
+  ///
+  /// The default (light) palette is the Racoon one. In [Brightness.dark] the
+  /// same hues use lighter shades so they stay readable on dark surfaces.
+  static List<InlineSpan> buildJsonSpans(
+    String jsonText, {
+    Brightness brightness = Brightness.light,
+  }) {
+    final palette = _JsonPalette.of(brightness);
     final lines = jsonText.split('\n');
     return <InlineSpan>[
       for (var i = 0; i < lines.length; i++) ...[
-        ..._highlightLine(lines[i]),
+        ..._highlightLine(lines[i], palette),
         if (i != lines.length - 1) const TextSpan(text: '\n'),
       ],
     ];
   }
 
-  static List<TextSpan> _highlightLine(String line) {
+  static List<TextSpan> _highlightLine(String line, _JsonPalette palette) {
     final spans = <TextSpan>[];
 
     // Preserve the indentation spaces that trimLeft would remove.
@@ -66,7 +80,7 @@ class NetSightJsonHighlight extends StatelessWidget {
           TextSpan(
             text: trimmed.substring(i, end + 1),
             style: TextStyle(
-              color: isKey ? Colors.purple[700] : Colors.green[700],
+              color: isKey ? palette.key : palette.string,
               fontWeight: isKey ? FontWeight.bold : FontWeight.normal,
             ),
           ),
@@ -82,7 +96,7 @@ class NetSightJsonHighlight extends StatelessWidget {
           spans.add(
             TextSpan(
               text: match.group(0),
-              style: TextStyle(color: Colors.blue[700]),
+              style: TextStyle(color: palette.number),
             ),
           );
           i = match.end;
@@ -104,7 +118,7 @@ class NetSightJsonHighlight extends StatelessWidget {
           TextSpan(
             text: word,
             style: TextStyle(
-              color: Colors.orange[700],
+              color: palette.keyword,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -118,8 +132,8 @@ class NetSightJsonHighlight extends StatelessWidget {
         spans.add(
           TextSpan(
             text: char,
-            style: const TextStyle(
-              color: Colors.grey,
+            style: TextStyle(
+              color: palette.punctuation,
               fontWeight: FontWeight.bold,
             ),
           ),
@@ -153,4 +167,40 @@ class NetSightJsonHighlight extends StatelessWidget {
         char == '+' ||
         (char.codeUnitAt(0) >= 48 && char.codeUnitAt(0) <= 57);
   }
+}
+
+/// Token colors for [NetSightJsonHighlight], per surface brightness.
+class _JsonPalette {
+  const _JsonPalette({
+    required this.key,
+    required this.string,
+    required this.number,
+    required this.keyword,
+    required this.punctuation,
+  });
+
+  factory _JsonPalette.of(Brightness brightness) =>
+      brightness == Brightness.dark ? _dark : _light;
+
+  static final _JsonPalette _light = _JsonPalette(
+    key: Colors.purple[700]!,
+    string: Colors.green[700]!,
+    number: Colors.blue[700]!,
+    keyword: Colors.orange[700]!,
+    punctuation: Colors.grey,
+  );
+
+  static final _JsonPalette _dark = _JsonPalette(
+    key: Colors.purple[200]!,
+    string: Colors.green[300]!,
+    number: Colors.blue[300]!,
+    keyword: Colors.orange[300]!,
+    punctuation: Colors.grey[400]!,
+  );
+
+  final Color key;
+  final Color string;
+  final Color number;
+  final Color keyword;
+  final Color punctuation;
 }
