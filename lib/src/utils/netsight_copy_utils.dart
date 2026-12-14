@@ -1,11 +1,10 @@
 import 'dart:convert';
 
-import 'package:netsight/src/model/netsight_form_data_field.dart';
-import 'package:netsight/src/model/netsight_form_data_file.dart';
 import 'package:netsight/src/model/netsight_http_call.dart';
-import 'package:netsight/src/model/netsight_http_request.dart';
 import 'package:netsight/src/model/netsight_visibility_config.dart';
 import 'package:netsight/src/utils/curl.dart';
+import 'package:netsight/src/utils/netsight_body_text.dart';
+import 'package:netsight/src/utils/netsight_call_scrubber.dart';
 import 'package:netsight/src/utils/netsight_json_prettier.dart';
 
 /// Bodies whose raw text exceeds this length are pretty-printed off the UI
@@ -187,7 +186,7 @@ class NetSightCopyUtils {
       for (final field in call.request?.formDataFields ?? [])
         '${field.name}: ${field.value}',
       for (final file in call.request?.formDataFiles ?? [])
-        '${file.fileName}: ${file.contentType} / ${file.length} B',
+        '${file.fileName ?? '(unnamed)'}: ${file.contentType} / ${file.length} B',
     ]);
   }
 
@@ -198,7 +197,7 @@ class NetSightCopyUtils {
     if (visibility.hideRequestBody) {
       return '';
     }
-    return _prettyBody(call.request?.body);
+    return _prettyBody(NetSightBodyText.requestPayload(call.request));
   }
 
   /// Text displayed and copied in the Simple request view.
@@ -212,7 +211,9 @@ class NetSightCopyUtils {
     NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
   }) {
     if (!visibility.hideRequestBody) {
-      final body = call.request?.body;
+      // A '' / 'Form data' placeholder body yields null here: the form data
+      // fields/files take precedence over it.
+      final body = NetSightBodyText.requestPayload(call.request);
       if (_hasBodyContent(body)) {
         return _prettyBody(body);
       }
@@ -225,14 +226,8 @@ class NetSightCopyUtils {
     }
     // No JSON/text body to show: fall back to form data fields/files so the
     // Simple view still shows something meaningful for form posts.
-    if (!visibility.hideRequestFormData) {
-      final fields =
-          call.request?.formDataFields ?? const <NetSightFormDataField>[];
-      final files =
-          call.request?.formDataFiles ?? const <NetSightFormDataFile>[];
-      if (fields.isNotEmpty || files.isNotEmpty) {
-        return requestFormData(call, visibility: visibility);
-      }
+    if (!visibility.hideRequestFormData && _hasFormData(call)) {
+      return requestFormData(call, visibility: visibility);
     }
     return '';
   }
@@ -249,29 +244,23 @@ class NetSightCopyUtils {
     NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
   }) {
     if (!visibility.hideRequestBody) {
-      final body = call.request?.body;
+      final body = NetSightBodyText.requestPayload(call.request);
       if (_hasBodyContent(body)) {
-        return _rawBody(body);
+        return NetSightBodyText.wireText(body);
       }
     }
     if (!visibility.hideRequestQueryParameters) {
       final params = call.request?.queryParameters ?? const <String, dynamic>{};
       if (params.isNotEmpty) {
         try {
-          return jsonEncode(params);
+          return jsonEncode(params, toEncodable: (Object? o) => o.toString());
         } catch (_) {
           return params.toString();
         }
       }
     }
-    if (!visibility.hideRequestFormData) {
-      final fields =
-          call.request?.formDataFields ?? const <NetSightFormDataField>[];
-      final files =
-          call.request?.formDataFiles ?? const <NetSightFormDataFile>[];
-      if (fields.isNotEmpty || files.isNotEmpty) {
-        return requestFormData(call, visibility: visibility);
-      }
+    if (!visibility.hideRequestFormData && _hasFormData(call)) {
+      return requestFormData(call, visibility: visibility);
     }
     return '';
   }
@@ -289,7 +278,7 @@ class NetSightCopyUtils {
     if (!_hasBodyContent(body)) {
       return '';
     }
-    return _rawBody(body);
+    return NetSightBodyText.wireText(body);
   }
 
   /// Kind of body for already-resolved Simple [text]. Avoids recomputing the
@@ -394,44 +383,21 @@ class NetSightCopyUtils {
     NetSightHttpCall call, {
     NetSightVisibilityConfig visibility = const NetSightVisibilityConfig(),
   }) {
-    final scrubbed = NetSightHttpCall(call.id)
-      ..method = call.method
-      ..endpoint = call.endpoint
-      ..server = visibility.hideServer ? '' : call.server
-      ..secure = call.secure
-      ..request = NetSightHttpRequest();
-
-    final request = scrubbed.request!;
-    if (!visibility.hideRequestHeaders) {
-      final headers = call.request?.headers ?? const <String, String>{};
-      request.headers = {
-        for (final entry in headers.entries)
-          if (!(visibility.hideRequestCookies &&
-              entry.key.toLowerCase() == 'cookie'))
-            entry.key: entry.value,
-      };
-    }
-    if (!visibility.hideRequestQueryParameters) {
-      request.queryParameters = Map<String, dynamic>.from(
-        call.request?.queryParameters ?? <String, dynamic>{},
-      );
-    }
-    if (!visibility.hideRequestBody) {
-      final body = call.request?.body;
-      if (body != null) {
-        request.body = body;
-      }
-    }
-
-    return Curl.getCurlCommand(scrubbed);
+    return Curl.getCurlCommand(call, visibility: visibility);
   }
 
   static String _join(Iterable<String> parts) =>
       parts.where((part) => part.trim().isNotEmpty).join('\n');
 
+  static bool _hasFormData(NetSightHttpCall call) =>
+      NetSightBodyText.hasFormData(call.request);
+
   static bool _hasBodyContent(dynamic body) {
     if (body == null) {
       return false;
+    }
+    if (NetSightBodyText.isBinary(body)) {
+      return NetSightBodyText.binaryLength(body) > 0;
     }
     if (body is String) {
       return body.trim().isNotEmpty;
@@ -476,34 +442,6 @@ class NetSightCopyUtils {
   static String _prettyBody(dynamic body) =>
       NetSightJsonPrettier.prettyBody(body);
 
-  static String _rawBody(dynamic body) {
-    if (body == null) {
-      return '';
-    }
-    if (body is String) {
-      return body;
-    }
-    // Already-decoded JSON (e.g. Dio's Map/List response data) must be
-    // re-encoded as JSON: `toString()` yields Dart map syntax
-    // (`{key: value}`) which the prettier can't parse, so the Simple view
-    // would show it as one unformatted blob.
-    if (body is Map || body is List) {
-      try {
-        return jsonEncode(body, toEncodable: (Object? o) => o.toString());
-      } catch (_) {
-        return body.toString();
-      }
-    }
-    return body.toString();
-  }
-
-  static String _withoutQuery(String value) {
-    final queryStart = value.indexOf('?');
-    if (queryStart == -1) {
-      return value;
-    }
-    final fragmentStart = value.indexOf('#', queryStart);
-    return value.substring(0, queryStart) +
-        (fragmentStart == -1 ? '' : value.substring(fragmentStart));
-  }
+  static String _withoutQuery(String value) =>
+      NetSightCallScrubber.withoutQuery(value);
 }
