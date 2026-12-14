@@ -71,5 +71,51 @@ void main() {
 
       expect(request.body, '<html><body>Hello World</body></html>');
     });
+
+    test('scrubs urls and headers embedded in free text', () {
+      final service = NetSightRedactionService(
+        configuration: NetSightConfiguration(
+          redactedBodyKeys: {'token'},
+          redactedHeaders: {'authorization'},
+        ),
+      );
+
+      final text = service.redactText(
+        'HttpException: Connection closed, uri = '
+        'https://api.test.com/v1?id=7&token=abc123&x=1\n'
+        'Authorization: Bearer secret-value',
+      );
+
+      expect(text, isNot(contains('abc123')));
+      expect(text, isNot(contains('secret-value')));
+      expect(text, contains('id=7'));
+      expect(text, contains('x=1'));
+      expect(text, contains('token=%5BREDACTED%5D'));
+    });
+
+    test('leaves text alone when redaction is not configured', () {
+      final service = NetSightRedactionService(
+        configuration: NetSightConfiguration(),
+      );
+
+      expect(service.redactText('x?token=abc'), 'x?token=abc');
+    });
+
+    test('redactLog scrubs message and error but keeps untouched logs', () {
+      final service = NetSightRedactionService(
+        configuration: NetSightConfiguration(redactedBodyKeys: {'token'}),
+      );
+      final dirty = NetSightLog(
+        message: 'failed https://a.com/?token=abc',
+        error: Exception('https://a.com/?token=def'),
+      );
+      final clean = NetSightLog(message: 'fine', error: Exception('fine'));
+
+      final redacted = service.redactLog(dirty);
+
+      expect(redacted.message, isNot(contains('abc')));
+      expect(redacted.error.toString(), isNot(contains('def')));
+      expect(identical(service.redactLog(clean), clean), isTrue);
+    });
   });
 }

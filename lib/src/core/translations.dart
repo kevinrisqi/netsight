@@ -215,6 +215,9 @@ class Translations {
         TranslationKey.replay: "♻️ Replay",
         TranslationKey.replayMultipartNotSupported:
             "Multipart/FormData replays are not yet supported.",
+        TranslationKey.replayDataUnavailable:
+            "This request can't be replayed: its original data is no longer "
+            "available, or it was redacted or hidden.",
         TranslationKey.replaySuccess: "Success",
         TranslationKey.replaySuccessMessage: "Request replayed successfully",
         TranslationKey.replayError: "Replay failed",
@@ -514,6 +517,9 @@ class Translations {
         TranslationKey.saveLoading: "Ładowanie...",
         TranslationKey.replay: "♻️ Ponowne",
         TranslationKey.replayMultipartNotSupported: "Powtórzenie żądań z Multipart/FormData nie jest jeszcze wspierane.",
+        TranslationKey.replayDataUnavailable:
+            "Tego żądania nie można powtórzyć: jego oryginalne dane nie są już "
+            "dostępne albo zostały zredagowane lub ukryte.",
         TranslationKey.replaySuccess: "Sukces",
         TranslationKey.replaySuccessMessage:
             "Żądanie zostało pomyślnie powtórzone",

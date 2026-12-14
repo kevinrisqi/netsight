@@ -20,6 +20,7 @@ void main() {
     netsightStorage = NetSightStorageMock();
     netsightLogger = NetSightLoggerMock();
 
+    when(() => netsightStorage.maxCallsCount).thenReturn(1000);
     when(() => netsightStorage.callsStream)
         .thenAnswer((_) => const Stream.empty());
     when(() => netsightStorage.getCalls())
