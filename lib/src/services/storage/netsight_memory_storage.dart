@@ -13,7 +13,9 @@ import 'package:rxdart/subjects.dart';
 /// method.
 class NetSightMemoryStorage implements NetSightStorage {
   NetSightMemoryStorage({required this.maxCallsCount})
-    : _callsSubject = BehaviorSubject.seeded([]),
+    : _callsSubject = BehaviorSubject.seeded(
+        List<NetSightHttpCall>.unmodifiable(<NetSightHttpCall>[]),
+      ),
       assert(maxCallsCount > 0, 'Max calls count should be greater than 0');
   @override
   final int maxCallsCount;
@@ -25,9 +27,14 @@ class NetSightMemoryStorage implements NetSightStorage {
   @override
   Stream<List<NetSightHttpCall>> get callsStream => _callsSubject.stream;
 
-  /// Returns all HTTP calls.
+  /// Returns all HTTP calls. The returned list is an unmodifiable snapshot;
+  /// every change emits a new list instance.
   @override
   List<NetSightHttpCall> getCalls() => _callsSubject.value;
+
+  /// Emits an unmodifiable copy of [calls].
+  void _emit(List<NetSightHttpCall> calls) =>
+      _callsSubject.add(List<NetSightHttpCall>.unmodifiable(calls));
 
   /// Returns stats based on calls.
   @override
@@ -50,12 +57,15 @@ class NetSightMemoryStorage implements NetSightStorage {
                 (call.response?.status.lt(400) ?? false),
           )
           .length,
+      // In-flight calls carry the default status 0, which is not an error yet.
+      // Calls whose status is hidden (null) only count towards the total.
       errors: calls
           .where(
             (NetSightHttpCall call) =>
-                ((call.response?.status.gte(400) ?? false) &&
-                    (call.response?.status.lt(600) ?? false)) ||
-                const [-1, 0].contains(call.response?.status),
+                !call.loading &&
+                (((call.response?.status.gte(400) ?? false) &&
+                        (call.response?.status.lt(600) ?? false)) ||
+                    const [-1, 0].contains(call.response?.status)),
           )
           .length,
       loading: calls.where((NetSightHttpCall call) => call.loading).length,
@@ -65,16 +75,12 @@ class NetSightMemoryStorage implements NetSightStorage {
   /// Adds new call to calls list.
   @override
   void addCall(NetSightHttpCall call) {
-    final int callsCount = _callsSubject.value.length;
-    if (callsCount >= maxCallsCount) {
-      final List<NetSightHttpCall> originalCalls = _callsSubject.value;
-      originalCalls.removeAt(0);
-      originalCalls.add(call);
-
-      _callsSubject.add(originalCalls);
-    } else {
-      _callsSubject.add([..._callsSubject.value, call]);
+    final List<NetSightHttpCall> next = [..._callsSubject.value];
+    if (next.length >= maxCallsCount) {
+      next.removeRange(0, next.length - maxCallsCount + 1);
     }
+    next.add(call);
+    _emit(next);
   }
 
   /// Adds error to a specific call.
@@ -87,7 +93,7 @@ class NetSightMemoryStorage implements NetSightStorage {
     }
 
     selectedCall.error = error;
-    _callsSubject.add([..._callsSubject.value]);
+    _emit(_callsSubject.value);
   }
 
   /// Adds response to a specific call.
@@ -106,12 +112,12 @@ class NetSightMemoryStorage implements NetSightStorage {
           response.time.millisecondsSinceEpoch -
           (selectedCall.request?.time.millisecondsSinceEpoch ?? 0);
 
-    _callsSubject.add([..._callsSubject.value]);
+    _emit(_callsSubject.value);
   }
 
   /// Removes all calls.
   @override
-  void removeCalls() => _callsSubject.add([]);
+  void removeCalls() => _emit(const <NetSightHttpCall>[]);
 
   /// Searches for call with specific [requestId]. It may return null.
   @override
