@@ -1,8 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:netsight/src/core/netsight_visibility_controller.dart';
 import 'package:netsight/src/model/netsight_details_view.dart';
 import 'package:netsight/src/utils/conversion_utils.dart';
 import 'package:netsight/src/ui/call_details/widget/call_details_view_toggle.dart';
 import 'package:netsight/src/ui/call_details/widget/call_simple_body.dart';
+import 'package:netsight/src/ui/call_details/widget/simple_body_formatter.dart';
 import 'package:netsight/src/ui/common/theme.dart';
 import 'package:netsight/src/model/netsight_visibility_config.dart';
 import 'package:netsight/src/ui/call_details/widget/call_fields_search.dart';
@@ -17,8 +20,6 @@ import 'package:netsight/src/utils/netsight_parser.dart';
 import 'package:netsight/src/ui/common/scroll_behavior.dart';
 import 'package:netsight/src/ui/common/json_viewer.dart';
 import 'package:netsight/src/ui/common/xml_viewer.dart';
-import 'package:netsight/src/utils/num_comparison.dart';
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -44,8 +45,12 @@ class CallResponseScreen extends StatefulWidget {
   State<CallResponseScreen> createState() => _CallResponseScreenState();
 }
 
-class _CallResponseScreenState extends State<CallResponseScreen> {
+class _CallResponseScreenState extends State<CallResponseScreen>
+    with AutomaticKeepAliveClientMixin {
   NetSightHttpCall get call => widget.call;
+
+  @override
+  bool get wantKeepAlive => true;
 
   ValueNotifier<NetSightDetailsView>? _ownDetailsView;
 
@@ -80,71 +85,41 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
     }
   }
 
-  // Memoized Simple text. Recomputed only when the fingerprint below changes
-  // (response content or effective visibility) — never on search keystrokes
-  // or mode toggles. Large bodies are formatted once via compute; small
-  // bodies synchronously.
-  String? _simpleText;
-  NetSightSimpleBodyKind _simpleKind = NetSightSimpleBodyKind.none;
-  bool _simpleFormatting = false;
-  int _simpleGeneration = 0;
-  (int, NetSightVisibilityConfig)? _simpleFingerprint;
+  // Memoized pretty-printed body text, shared by the Simple and Detail
+  // views. Recomputed only when the fingerprint changes (response content or
+  // effective visibility) — never on search keystrokes, mode toggles or
+  // unrelated parent rebuilds. Large bodies are formatted once via compute
+  // (the body kind is classified in the same isolate); small bodies
+  // synchronously.
+  late final FormattedBodyMemo<String> _simpleMemo = FormattedBodyMemo(
+    onChanged: _onMemoChanged,
+  );
+  bool _showLargeSimpleBody = false;
+
+  void _onMemoChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
 
   int get _responseContentHash =>
       Object.hash(call.response?.body, call.response?.status, call.duration);
 
-  (int, NetSightVisibilityConfig) _fingerprintFor(
-    NetSightVisibilityConfig effective,
-  ) => (_responseContentHash, effective);
-
   void _resolveSimpleText(NetSightVisibilityConfig effective) {
-    final fingerprint = _fingerprintFor(effective);
-    if (_simpleText != null && _simpleFingerprint == fingerprint) {
-      return;
-    }
-    _simpleFingerprint = fingerprint;
-    final raw = NetSightCopyUtils.simpleResponseRawText(
-      call,
-      visibility: effective,
+    _simpleMemo.resolve(
+      fingerprint: (_responseContentHash, effective),
+      input: () =>
+          NetSightCopyUtils.simpleResponseRawText(call, visibility: effective),
+      format: formatSimpleBody,
+      needsAsync: simpleTextNeedsAsyncFormatting,
     );
-    final generation = ++_simpleGeneration;
-    if (!simpleTextNeedsAsyncFormatting(raw)) {
-      _simpleText = prettyPrintSimpleText(raw);
-      _simpleKind = NetSightCopyUtils.simpleBodyKindForText(_simpleText!);
-      _simpleFormatting = false;
-      return;
-    }
-    _simpleText = null;
-    _simpleKind = NetSightSimpleBodyKind.none;
-    _simpleFormatting = true;
-    compute(prettyPrintSimpleText, raw)
-        .then((formatted) {
-          if (!mounted || generation != _simpleGeneration) {
-            return;
-          }
-          setState(() {
-            _simpleText = formatted;
-            _simpleKind = NetSightCopyUtils.simpleBodyKindForText(formatted);
-            _simpleFormatting = false;
-          });
-        })
-        .catchError((Object _) {
-          if (!mounted || generation != _simpleGeneration) {
-            return;
-          }
-          setState(() {
-            _simpleText = raw;
-            _simpleKind = NetSightCopyUtils.simpleBodyKindForText(raw);
-            _simpleFormatting = false;
-          });
-        });
   }
 
   @override
   void dispose() {
     widget.detailsView?.removeListener(_onSharedViewChanged);
     _ownDetailsView?.dispose();
-    _simpleGeneration++;
+    _simpleMemo.dispose();
     super.dispose();
   }
 
@@ -161,11 +136,15 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     if (call.loading) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
-          children: [CircularProgressIndicator(), Text('Awaiting response...')],
+          children: [
+            const CircularProgressIndicator(),
+            Text(context.i18n(TranslationKey.callResponseAwaiting)),
+          ],
         ),
       );
     }
@@ -194,9 +173,8 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
         ? const <String, String>{}
         : call.response?.headers ?? const <String, String>{};
     final visibility = widget.visibility;
-    final bodyText = hideBody
-        ? ''
-        : NetSightCopyUtils.responseBody(call, visibility: effective);
+    _resolveSimpleText(effective);
+    final bodyText = hideBody ? '' : _simpleMemo.text;
 
     final fields = <CallSearchField>[
       CallSearchField('response-received-label', receivedLabel),
@@ -265,6 +243,7 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
                     visibility: visibility,
                     scope: scope,
                     bodyText: bodyText,
+                    isFormatting: _simpleMemo.isFormatting,
                   ),
                 const SizedBox(height: 64),
               ],
@@ -283,11 +262,17 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
     final hideBody = _hidden(NetSightVisibilitySection.hideResponseBody);
     final hideStatus = _hidden(NetSightVisibilitySection.hideResponseStatus);
     final hideSize = _hidden(NetSightVisibilitySection.hideResponseSize);
-    final simpleText = _simpleText ?? '';
-    final bodyKind = _simpleKind;
+    final simpleText = _simpleMemo.text;
+    final bodyKind = _simpleMemo.kind;
+    final simpleFormatting = _simpleMemo.isFormatting;
     final bool showHidden = hideBody;
     final copyEnabled =
-        !showHidden && !_simpleFormatting && simpleText.isNotEmpty;
+        !showHidden && !simpleFormatting && simpleText.isNotEmpty;
+    final copyLabel = context.i18n(
+      bodyKind == NetSightSimpleBodyKind.json
+          ? TranslationKey.copyJson
+          : TranslationKey.copyBody,
+    );
 
     final status = call.response?.status;
     final statusText = status == null || status == -1
@@ -309,7 +294,9 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
     final summary = summaryParts.join('  ·  ');
 
     final isJsonBody =
-        bodyKind == NetSightSimpleBodyKind.json && _isJsonContentType(context);
+        bodyKind == NetSightSimpleBodyKind.json &&
+        (_isJsonContentType(context) ||
+            bodyLooksLikeText(call.response?.body));
     final isTextBody = bodyKind == NetSightSimpleBodyKind.text;
     final usesFallbackWidget =
         !showHidden &&
@@ -341,7 +328,7 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
               ),
             );
           } else if (bodyKind == NetSightSimpleBodyKind.none &&
-              !_simpleFormatting) {
+              !simpleFormatting) {
             bodySliver = SliverToBoxAdapter(
               child: Text(
                 context.i18n(TranslationKey.detailsNoBody),
@@ -358,6 +345,19 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
                 visibility: widget.visibility,
                 scope: scope,
                 bodyText: simpleText,
+                isFormatting: simpleFormatting,
+              ),
+            );
+          } else if (isTextBody &&
+              !_showLargeSimpleBody &&
+              !scope.isActive &&
+              simpleText.length > _BodyDataColumnState._largeOutputSize) {
+            // Large non-JSON text is gated like in the Detail view; it is
+            // then rendered in character-bounded chunks.
+            bodySliver = SliverToBoxAdapter(
+              child: _LargeBodyPrompt(
+                length: simpleText.length,
+                onShow: () => setState(() => _showLargeSimpleBody = true),
               ),
             );
           } else {
@@ -365,7 +365,7 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
               text: simpleText,
               fieldId: 'response-body',
               scope: scope,
-              isFormatting: _simpleFormatting,
+              isFormatting: simpleFormatting,
               isJson: bodyKind == NetSightSimpleBodyKind.json,
             );
           }
@@ -389,12 +389,12 @@ class _CallResponseScreenState extends State<CallResponseScreen> {
                             IconButton(
                               key: const ValueKey('copy-simple-response'),
                               icon: const Icon(Icons.copy),
-                              tooltip: context.i18n(TranslationKey.copyJson),
+                              tooltip: copyLabel,
                               onPressed: copyEnabled
                                   ? () => NetSightCopyHelper.copy(
                                       context,
                                       simpleText,
-                                      context.i18n(TranslationKey.copyJson),
+                                      copyLabel,
                                     )
                                   : null,
                             ),
@@ -579,12 +579,16 @@ class _BodyDataColumn extends StatefulWidget {
     required this.visibility,
     required this.scope,
     required this.bodyText,
+    this.isFormatting = false,
   });
 
   final NetSightHttpCall call;
   final NetSightVisibilityController? visibility;
   final CallSearchScope scope;
   final String bodyText;
+
+  /// True while [bodyText] is still being formatted off the UI thread.
+  final bool isFormatting;
 
   @override
   State<_BodyDataColumn> createState() => _BodyDataColumnState();
@@ -596,6 +600,7 @@ class _BodyDataColumnState extends State<_BodyDataColumn> {
   static const String _jsonContentType = 'json';
   static const String _xmlContentType = 'xml';
   static const String _textContentType = 'text';
+  static const String _binaryContentType = 'octet-stream';
 
   static const int _largeOutputSize = 100000;
   bool _showLargeBody = false;
@@ -648,18 +653,25 @@ class _BodyDataColumnState extends State<_BodyDataColumn> {
     } else if (_isVideoResponse()) {
       return _VideoBody(call: call);
     } else if (_isTextResponse()) {
+      final textBody = _TextBody(
+        call: call,
+        bodyText: widget.bodyText,
+        isFormatting: widget.isFormatting,
+      );
       if (_isLargeResponseBody()) {
         return _LargeTextBody(
           showLargeBody: _showLargeBody,
-          call: call,
+          length: widget.bodyText.length,
           onShowLargeBodyPressed: onShowLargeBodyPressed,
+          child: textBody,
         );
       } else {
-        return _TextBody(call: call);
+        return textBody;
       }
     } else {
       return _UnknownBody(
         call: call,
+        bodyText: widget.bodyText,
         showUnsupportedBody: _showUnsupportedBody,
         onShowUnsupportedBodyPressed: onShowUnsupportedBodyPressed,
       );
@@ -683,14 +695,29 @@ class _BodyDataColumnState extends State<_BodyDataColumn> {
     );
   }
 
-  /// Checks whether content type of response is text.
+  /// Checks whether the response is text. The content-type header decides
+  /// when it names a text type; otherwise (header missing, or an unhelpful
+  /// one) the body itself is sniffed so JSON/plain text without a
+  /// content-type is not reported as unsupported content.
   bool _isTextResponse() {
-    final responseContentTypeLowerCase = _getContentTypeOfResponse()!
-        .toLowerCase();
+    final ct = _getContentTypeOfResponse()!.toLowerCase();
 
-    return responseContentTypeLowerCase.contains(_jsonContentType) ||
-        responseContentTypeLowerCase.contains(_xmlContentType) ||
-        responseContentTypeLowerCase.contains(_textContentType);
+    if (ct.contains(_jsonContentType) ||
+        ct.contains(_xmlContentType) ||
+        ct.contains(_textContentType)) {
+      return true;
+    }
+    if (ct.contains(_binaryContentType)) {
+      return false;
+    }
+    return bodyLooksLikeText(call.response?.body);
+  }
+
+  /// Whether the response is JSON by header or by content.
+  bool _isJsonResponse() {
+    final ct = _getContentTypeOfResponse()!.toLowerCase();
+    return ct.contains(_jsonContentType) ||
+        NetSightParser.isJsonBody(call.response?.body);
   }
 
   /// Parses headers and returns content type of response. It may return null.
@@ -701,9 +728,12 @@ class _BodyDataColumnState extends State<_BodyDataColumn> {
     );
   }
 
-  /// Checks whether response body is large (more than [_largeOutputSize].
+  /// Checks whether response body is large (more than [_largeOutputSize]).
+  ///
+  /// Decoded Maps/Lists are judged by element count, so the check never
+  /// calls an expensive `toString()` on them.
   bool _isLargeResponseBody() {
-    if (_getContentTypeOfResponse()?.toLowerCase().contains('json') ?? false) {
+    if (_isJsonResponse()) {
       return false; // JsonViewer handles large payloads efficiently
     }
 
@@ -711,11 +741,14 @@ class _BodyDataColumnState extends State<_BodyDataColumn> {
     if (body is String) {
       return body.length > _largeOutputSize;
     }
-    if (body is List || body is Map) {
-      return false; // Lists/Maps are usually JSON, but if not, avoid expensive .toString()
+    if (body is List) {
+      return body.length > _largeOutputSize ~/ 4;
+    }
+    if (body is Map) {
+      return body.length > _largeOutputSize ~/ 10;
     }
 
-    return body?.toString().length.gt(_largeOutputSize) ?? false;
+    return widget.bodyText.length > _largeOutputSize;
   }
 
   /// Called when show large body has been pressed.
@@ -734,36 +767,87 @@ class _BodyDataColumnState extends State<_BodyDataColumn> {
 }
 
 /// Widget which renders body as image.
-class _ImageBody extends StatelessWidget {
+///
+/// Raw byte bodies are shown straight from memory. Otherwise the image is
+/// fetched from the call URL, which can fail (the request headers shown by
+/// NetSight may be redacted), so a failure shows a message instead of an
+/// exception.
+class _ImageBody extends StatefulWidget {
   const _ImageBody({required this.call});
 
   final NetSightHttpCall call;
 
   @override
+  State<_ImageBody> createState() => _ImageBodyState();
+}
+
+class _ImageBodyState extends State<_ImageBody> {
+  Object? _bytesSource;
+  Uint8List? _bytes;
+
+  NetSightHttpCall get call => widget.call;
+
+  /// Image bytes of the response body, cached per body instance.
+  Uint8List? _imageBytes() {
+    final dynamic body = call.response?.body;
+    if (!identical(body, _bytesSource)) {
+      _bytesSource = body;
+      _bytes = switch (body) {
+        Uint8List bytes when bytes.isNotEmpty => bytes,
+        List<int> list when list.isNotEmpty => Uint8List.fromList(list),
+        _ => null,
+      };
+    }
+    return _bytes;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final bytes = _imageBytes();
+    Widget errorBuilder(
+      BuildContext context,
+      Object error,
+      StackTrace? stackTrace,
+    ) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        children: [
+          const Icon(Icons.broken_image_outlined, color: NetSightAppTheme.grey),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(context.i18n(TranslationKey.imageLoadFailed)),
+          ),
+        ],
+      ),
+    );
+
     return Column(
       children: [
-        Image.network(
-          call.uri,
-          fit: BoxFit.fill,
-          headers: _buildRequestHeaders(),
-          loadingBuilder:
-              (
-                BuildContext context,
-                Widget child,
-                ImageChunkEvent? loadingProgress,
-              ) {
-                if (loadingProgress == null) return child;
-                return Center(
-                  child: CircularProgressIndicator(
-                    value: loadingProgress.expectedTotalBytes != null
-                        ? loadingProgress.cumulativeBytesLoaded /
-                              loadingProgress.expectedTotalBytes!
-                        : null,
-                  ),
-                );
-              },
-        ),
+        if (bytes != null)
+          Image.memory(bytes, fit: BoxFit.contain, errorBuilder: errorBuilder)
+        else
+          Image.network(
+            call.uri,
+            fit: BoxFit.contain,
+            headers: _buildRequestHeaders(),
+            errorBuilder: errorBuilder,
+            loadingBuilder:
+                (
+                  BuildContext context,
+                  Widget child,
+                  ImageChunkEvent? loadingProgress,
+                ) {
+                  if (loadingProgress == null) return child;
+                  return Center(
+                    child: CircularProgressIndicator(
+                      value: loadingProgress.expectedTotalBytes != null
+                          ? loadingProgress.cumulativeBytesLoaded /
+                                loadingProgress.expectedTotalBytes!
+                          : null,
+                    ),
+                  );
+                },
+          ),
         const SizedBox(height: 8),
       ],
     );
@@ -783,46 +867,68 @@ class _ImageBody extends StatelessWidget {
   }
 }
 
-/// Widget which renders large body as a text.
+/// Prompt shown instead of a very large text body until the user opts in.
+class _LargeBodyPrompt extends StatelessWidget {
+  const _LargeBodyPrompt({required this.length, required this.onShow});
+
+  final int length;
+  final VoidCallback onShow;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        SelectableText(
+          '${context.i18n(TranslationKey.callResponseTooLargeToShow)}'
+          '($length B)',
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: onShow,
+          child: Text(context.i18n(TranslationKey.callResponseBodyShow)),
+        ),
+        Text(context.i18n(TranslationKey.callResponseLargeBodyShowWarning)),
+      ],
+    );
+  }
+}
+
+/// Widget which renders large body as a text, behind an opt-in prompt.
 class _LargeTextBody extends StatelessWidget {
   const _LargeTextBody({
     required this.showLargeBody,
-    required this.call,
+    required this.length,
     required this.onShowLargeBodyPressed,
+    required this.child,
   });
 
   final bool showLargeBody;
-  final NetSightHttpCall call;
+  final int length;
   final void Function() onShowLargeBodyPressed;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     if (showLargeBody) {
-      return _TextBody(call: call);
-    } else {
-      return Column(
-        children: [
-          SelectableText(
-            '${context.i18n(TranslationKey.callResponseTooLargeToShow)}'
-            '(${call.response?.body.toString().length ?? 0} B)',
-          ),
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: onShowLargeBodyPressed,
-            child: Text(context.i18n(TranslationKey.callResponseBodyShow)),
-          ),
-          Text(context.i18n(TranslationKey.callResponseLargeBodyShowWarning)),
-        ],
-      );
+      return child;
     }
+    return _LargeBodyPrompt(length: length, onShow: onShowLargeBodyPressed);
   }
 }
 
 /// Widget which renders body as a text.
 class _TextBody extends StatelessWidget {
-  const _TextBody({required this.call});
+  const _TextBody({
+    required this.call,
+    required this.bodyText,
+    required this.isFormatting,
+  });
 
   final NetSightHttpCall call;
+
+  /// Memoized pretty-printed body text.
+  final String bodyText;
+  final bool isFormatting;
 
   @override
   Widget build(BuildContext context) {
@@ -844,15 +950,12 @@ class _TextBody extends StatelessWidget {
       return XmlViewer(call.response?.body);
     }
 
-    final String bodyContent = NetSightParser.formatBody(
-      context: context,
-      body: call.response?.body,
-      contentType: NetSightParser.getContentType(
-        context: context,
-        headers: headers,
-      ),
+    if (isFormatting) {
+      return const CallBodyFormattingIndicator();
+    }
+    return SelectableText(
+      bodyDisplayText(context, call.response?.body, bodyText),
     );
-    return SelectableText(bodyContent);
   }
 }
 
@@ -864,15 +967,22 @@ class _VideoBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final Uri? uri = Uri.tryParse(call.uri);
     return Column(
       children: [
         TextButton(
+          onPressed: uri == null
+              ? null
+              : () async {
+                  try {
+                    await launchUrl(uri);
+                  } catch (_) {
+                    // No handler available for the URL; nothing to do.
+                  }
+                },
           child: Text(
             context.i18n(TranslationKey.callResponseBodyVideoWebBrowser),
           ),
-          onPressed: () async {
-            await launchUrl(Uri.parse(call.uri));
-          },
         ),
         const SizedBox(height: 8),
       ],
@@ -886,11 +996,13 @@ class _UnknownBody extends StatelessWidget {
 
   const _UnknownBody({
     required this.call,
+    required this.bodyText,
     required this.showUnsupportedBody,
     required this.onShowUnsupportedBodyPressed,
   });
 
   final NetSightHttpCall call;
+  final String bodyText;
   final bool showUnsupportedBody;
   final void Function() onShowUnsupportedBodyPressed;
 
@@ -902,15 +1014,9 @@ class _UnknownBody extends StatelessWidget {
         context.i18n(TranslationKey.callResponseHeadersUnknown);
 
     if (showUnsupportedBody) {
-      final bodyContent = NetSightParser.formatBody(
-        context: context,
-        body: call.response?.body,
-        contentType: NetSightParser.getContentType(
-          context: context,
-          headers: headers,
-        ),
+      return SelectableText(
+        bodyDisplayText(context, call.response?.body, bodyText),
       );
-      return SelectableText(bodyContent);
     } else {
       return Column(
         children: [
